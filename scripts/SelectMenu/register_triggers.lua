@@ -19,35 +19,12 @@ local settings   = require("scripts.SelectMenu.settings.settings")
 local input      = require('openmw.input')
 local async      = require("openmw.async")
 local interfaces = require("openmw.interfaces")
-local camera     = require("openmw.camera")
-local core       = require("openmw.core")
-local pself       = require("openmw.self")
-local MOD_NAME   = require("scripts.SelectMenu.ns")
-
-local function getRecord(entity)
-    return entity.type.records[entity.recordId]
-end
 
 local function init()
     input.registerTriggerHandler(settings.activateTriggerKey, async:callback(
-        function()
-            if settings.admin.disable then
-                return
-            end
-            local target = camera.getFocusRay().hitObject
-            if target then
-                settings.debugPrint("Activating " .. tostring(getRecord(target).name))
-                core.sendGlobalEvent(MOD_NAME .. "onActivate", {
-                    entity = target,
-                    player = pself,
-                })
-            else
-                settings.debugPrint("Activated nothing! Starting SelectMenu... ")
-            end
-            --- TODO
-        end))
+        function() interfaces.SelectMenu.OnActivate() end
+            ))
 end
-
 
 return {
     engineHandlers = {
