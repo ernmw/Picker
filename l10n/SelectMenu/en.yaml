@@ -1,0 +1,13 @@
+name: "SelectMenu"
+description: "Selection menu for picking up tiny items."
+
+modSettingsAdminTitle: "Admin"
+disable_name: "Disable Mod"
+disable_description: "Turn the mod off."
+debugMode_name: "Debug Mode"
+debugMode_description: "Turn on verbose logging. Please turn this on and grab the log if you are going to report an issue."
+pause_name: "Pause"
+pause_description: "Enable to pause the game while in the SelectMenu."
+
+modSettingsGameplayTitle: "Gameplay"
+activateKey_name: "Activate Key"

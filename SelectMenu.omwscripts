@@ -1,0 +1,6 @@
+PLAYER: scripts/SelectMenu/register_triggers.lua
+MENU: scripts/SelectMenu/settings/menu_settings.lua
+GLOBAL: scripts/SelectMenu/settings/global_settings.lua
+
+PLAYER: scripts/SelectMenu/player.lua
+GLOBAL: scripts/SelectMenu/global.lua
