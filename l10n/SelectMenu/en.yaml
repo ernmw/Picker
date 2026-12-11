@@ -11,3 +11,4 @@ pause_description: "Enable to pause the game while in the SelectMenu."
 
 modSettingsGameplayTitle: "Gameplay"
 activateKey_name: "Activate Key"
+activateKey_description: "Activates what you are looking at. If there is nothing to activate, pauses and lets you select a nearby object; press again to activate it. Unbind the vanilla Activate action from this key."
