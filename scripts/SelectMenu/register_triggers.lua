@@ -22,7 +22,7 @@ local interfaces = require("openmw.interfaces")
 
 local function init()
     input.registerTriggerHandler(settings.activateTriggerKey, async:callback(
-        function() interfaces.SelectMenu.OnActivate() end
+        function() interfaces.SelectMenu.onActivate() end
             ))
 end
 
