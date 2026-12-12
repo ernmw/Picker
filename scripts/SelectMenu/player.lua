@@ -19,7 +19,6 @@ local settings   = require("scripts.SelectMenu.settings.settings")
 local keytrack   = require("scripts.SelectMenu.keytrack")
 local radians    = require("scripts.SelectMenu.radians")
 local targets    = require("scripts.SelectMenu.targets")
-local popup      = require("scripts.SelectMenu.popup")
 local MOD_NAME   = require("scripts.SelectMenu.ns")
 local input      = require("openmw.input")
 local interfaces = require("openmw.interfaces")
@@ -29,7 +28,7 @@ local pself      = require("openmw.self")
 local util       = require("openmw.util")
 local types      = require("openmw.types")
 local nearby     = require("openmw.nearby")
-local controls   = interfaces.Controls
+local controlsInterface   = interfaces.Controls
 local cameraInterface = interfaces.Camera
 local uiInterface = interfaces.UI
 
@@ -244,23 +243,16 @@ local function getFocusedActivatable()
     if (object == nil) or (object.type == types.Static) then
         return nil
     end
-    if ray.hitPos ~= nil and (ray.hitPos - camera.getPosition()):length() > getReach() then
-        return nil
-    end
     return object
 end
 
 -- triggerVanillaActivate presses the vanilla Activate button for the player.
 local function triggerVanillaActivate(object)
     settings.debugPrint("Activating focused %s", tostring(object.recordId))
-    local ok = pcall(input.activateTrigger, "Activate")
-    if not ok then
-        -- fall back to activating the object directly.
-        core.sendGlobalEvent(MOD_NAME .. "onActivate", {
-            entity = object,
-            player = pself,
-        })
-    end
+    core.sendGlobalEvent(MOD_NAME .. "onActivate", {
+        entity = object,
+        player = pself,
+    })
 end
 
 -- buildSelection returns the actor and non-actor target collections, or nil
@@ -347,7 +339,6 @@ local actors = nil
 local others = nil
 local selectingActors = false
 local initialCameraMode = nil
-local hudWasVisible = false
 
 local function enterSelectMenu()
     local selection = buildSelection()
@@ -365,26 +356,32 @@ local function enterSelectMenu()
     currentTarget = selection.currentTarget
 
     clearControls()
-    controls.overrideMovementControls(true)
-    controls.overrideCombatControls(true)
-    controls.overrideUiControls(true)
+    controlsInterface.overrideMovementControls(true)
+    controlsInterface.overrideCombatControls(true)
+    controlsInterface.overrideUiControls(true)
     cameraInterface.disableModeControl(MOD_NAME)
 
     initialCameraMode = camera.getMode()
     camera.setMode(camera.MODE.FirstPerson, true)
     resetCamera()
 
-    hudWasVisible = uiInterface.isHudVisible()
-    if hudWasVisible then
-        uiInterface.setHudVisibility(false)
-    end
-
     core.sendGlobalEvent(MOD_NAME .. "onPause")
+
+    uiInterface.setHudVisibility(true)
+
+    -- sfx
     playSound("breath_in.mp3")
-    popup.show(currentTarget)
+    if core.sound.isSoundFilePlaying(getSoundFilePath("wind.mp3"), pself) ~= true then
+        core.sound.playSoundFile3d(getSoundFilePath("wind.mp3"), pself, {
+            volume = 0.2,
+            loop = true,
+        })
+    end
 end
 
 local function exitSelectMenu()
+    core.sound.stopSoundFile3d(getSoundFilePath("wind.mp3"), pself)
+
     if not inSelectMenu then
         return
     end
@@ -392,15 +389,11 @@ local function exitSelectMenu()
     inSelectMenu = false
 
     core.sendGlobalEvent(MOD_NAME .. "onUnpause")
-    popup.hide()
     boundingBoxSizeCache = {}
 
-    if hudWasVisible then
-        uiInterface.setHudVisibility(true)
-    end
-    controls.overrideUiControls(false)
-    controls.overrideCombatControls(false)
-    controls.overrideMovementControls(false)
+    controlsInterface.overrideUiControls(false)
+    controlsInterface.overrideCombatControls(false)
+    controlsInterface.overrideMovementControls(false)
     cameraInterface.enableModeControl(MOD_NAME)
 
     clearControls()
@@ -418,9 +411,15 @@ local function onActivate()
     if settings.admin.disable then
         return
     end
+    if not pself.type.getControlSwitch(pself, pself.type.CONTROL_SWITCH.Controls) then
+        return
+    end
+    if not pself.type.getControlSwitch(pself, pself.type.CONTROL_SWITCH.Looking) then
+        return
+    end
     if inSelectMenu then
         -- activate the selected thing and leave the menu.
-        if inWorldSpace(currentTarget) then
+        if currentTarget and inWorldSpace(currentTarget) then
             settings.debugPrint("Activating selected %s", tostring(currentTarget.recordId))
             core.sendGlobalEvent(MOD_NAME .. "onActivate", {
                 entity = currentTarget,
@@ -445,25 +444,32 @@ end
 
 local function newTarget(new)
     if (new ~= nil) and (new ~= currentTarget) then
+        uiInterface.setHudVisibility(true)
         currentTarget = new
         settings.debugPrint("Looking at %s (%s)", tostring(new.recordId), tostring(new.id))
-        popup.show(new)
         playSound("ping.mp3")
     end
 end
 
 local function onFrame(dt)
-    for _, k in pairs(keys) do
-        k:update(dt)
-    end
-
     if not inSelectMenu then
         return
+    end
+
+    for _, k in pairs(keys) do
+        k:update(dt)
     end
 
     -- Any UI mode (or loss of control) cancels the menu.
     if (uiInterface.getMode() ~= nil)
         or (not types.Player.getControlSwitch(pself, types.Player.CONTROL_SWITCH.Controls)) then
+        settings.debugPrint("ui up or control loss, dropping out")
+        exitSelectMenu()
+        return
+    end
+
+    if actors == nil or others == nil then
+        settings.debugPrint("actors or others nil, dropping out")
         exitSelectMenu()
         return
     end
