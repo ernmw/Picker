@@ -10,3 +10,7 @@ pause_name: "Pause"
 pause_description: "Enable to pause the game while in the Picker."
 
 modSettingsGameplayTitle: "Gameplay"
+force1stperson_name: "First Person"
+force1stperson_description: "Swap to first person mode while in selection mode."
+volume_name: "Volume"
+volume_description: "Adjust sound effect volume. Set to 0 to disable."

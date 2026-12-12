@@ -42,7 +42,7 @@ end
 
 local function playSound(file)
     core.sound.playSoundFile3d(getSoundFilePath(file), pself, {
-        volume = SOUND_VOLUME,
+        volume = SOUND_VOLUME * settings.gameplay.volume,
     })
 end
 
@@ -344,7 +344,9 @@ local function enterPicker()
     cameraInterface.disableModeControl(MOD_NAME)
 
     initialCameraMode = camera.getMode()
-    camera.setMode(camera.MODE.FirstPerson, true)
+    if settings.gameplay.force1stperson then
+        camera.setMode(camera.MODE.FirstPerson, true)
+    end
     resetCamera()
 
     core.sendGlobalEvent(MOD_NAME .. "onPause")
@@ -355,7 +357,7 @@ local function enterPicker()
     playSound("breath_in.mp3")
     if core.sound.isSoundFilePlaying(getSoundFilePath("wind.mp3"), pself) ~= true then
         core.sound.playSoundFile3d(getSoundFilePath("wind.mp3"), pself, {
-            volume = 0.2,
+            volume = 0.2 * settings.gameplay.volume,
             loop = true,
         })
     end
@@ -457,9 +459,9 @@ local function onFrame(dt)
 
     -- cycle targets
     if keys.forward.rise then
-        newTarget(others:next())
-    elseif keys.backward.rise then
         newTarget(others:previous())
+    elseif keys.backward.rise then
+        newTarget(others:next())
     elseif keys.left.rise then
         newTarget(others:previous())
     elseif keys.right.rise then

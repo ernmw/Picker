@@ -30,7 +30,7 @@ local gameplayGroupKey  = groupKey("Gameplay")
 local lookupFuncTable   = {
     __index = function(table, key)
         if not rawget(table, "section") then
-            table.section = storage.globalSection(table.groupKey)
+            table.section = table.getSection(table.groupKey)
             table.cached = table.section:asTable()
 
             table.section:subscribe(async:callback(function(_, key)
@@ -64,16 +64,17 @@ local lookupFuncTable   = {
 --- lazilly-inited cached settings container
 ---@param groupKeyParam string
 ---@return table
-local function newContainer(groupKeyParam)
+local function newContainer(groupKeyParam, getSection)
     local container = {
         groupKey = groupKeyParam,
+        getSection = getSection,
     }
     setmetatable(container, lookupFuncTable)
     return container
 end
 
-local gameplayContainer = newContainer(gameplayGroupKey)
-local adminContainer = newContainer(adminGroupKey)
+local gameplayContainer = newContainer(gameplayGroupKey, storage.playerSection)
+local adminContainer = newContainer(adminGroupKey, storage.globalSection)
 
 local function debugPrint(str, ...)
     if adminContainer.debugMode then
@@ -87,8 +88,6 @@ local function debugPrint(str, ...)
 end
 
 local function playerInit()
-    local input                 = require('openmw.input')
-
     interfaces.Settings.registerPage {
         key = MOD_NAME,
         l10n = MOD_NAME,
@@ -103,7 +102,25 @@ local function playerInit()
         page = MOD_NAME,
         permanentStorage = true,
         order = 10,
-        settings = {}
+        settings = { {
+            key = "force1stperson",
+            name = "force1stperson_name",
+            description = "force1stperson_description",
+            default = true,
+            renderer = "checkbox"
+        }, {
+            key = "volume",
+            name = "volume_name",
+            description = "volume_description",
+            default = 1,
+            renderer = "number",
+            argument = {
+                integer = false,
+                min = 0,
+                max = 1,
+            }
+        }
+        }
     }
 end
 
