@@ -340,7 +340,7 @@ local function enterSelectMenu()
     clearControls()
     controlsInterface.overrideMovementControls(true)
     controlsInterface.overrideCombatControls(true)
-    controlsInterface.overrideUiControls(true)
+    --controlsInterface.overrideUiControls(true)
     cameraInterface.disableModeControl(MOD_NAME)
 
     initialCameraMode = camera.getMode()
@@ -373,7 +373,7 @@ local function exitSelectMenu()
     core.sendGlobalEvent(MOD_NAME .. "onUnpause")
     boundingBoxSizeCache = {}
 
-    controlsInterface.overrideUiControls(false)
+    --controlsInterface.overrideUiControls(false)
     controlsInterface.overrideCombatControls(false)
     controlsInterface.overrideMovementControls(false)
     cameraInterface.enableModeControl(MOD_NAME)
