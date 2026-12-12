@@ -279,16 +279,6 @@ local function buildSelection()
         return true
     end
 
-    local actors = targets.TargetCollection:new(nearby.actors, function(e)
-        if not commonFilter(e) then
-            return false
-        end
-        if types.Actor.isDead(e) then
-            return false
-        end
-        return hasLOS(playerHead, e)
-    end)
-
     local others = {}
     for _, list in ipairs({ nearby.activators, nearby.actors, nearby.items, nearby.doors, nearby.containers }) do
         for _, e in ipairs(list) do
@@ -317,17 +307,13 @@ local function buildSelection()
     end)
 
     -- start on whichever list has the thing closest to the crosshair.
-    local actorFirst = actors:current()
     local otherFirst = others:current()
-    if actorFirst == nil and otherFirst == nil then
+    if otherFirst == nil then
         return nil
     end
-    local selectingActors = (otherFirst == nil) or ((actorFirst ~= nil) and (actors.bestWeight > others.bestWeight))
     return {
-        actors = actors,
         others = others,
-        selectingActors = selectingActors,
-        currentTarget = selectingActors and actorFirst or otherFirst,
+        currentTarget = otherFirst,
     }
 end
 
@@ -335,9 +321,7 @@ end
 
 local inSelectMenu = false
 local currentTarget = nil
-local actors = nil
 local others = nil
-local selectingActors = false
 local initialCameraMode = nil
 
 local function enterSelectMenu()
@@ -350,9 +334,7 @@ local function enterSelectMenu()
 
     settings.debugPrint("Entering SelectMenu... ")
     inSelectMenu = true
-    actors = selection.actors
     others = selection.others
-    selectingActors = selection.selectingActors
     currentTarget = selection.currentTarget
 
     clearControls()
@@ -403,7 +385,6 @@ local function exitSelectMenu()
     end
 
     currentTarget = nil
-    actors = nil
     others = nil
 end
 
@@ -468,42 +449,25 @@ local function onFrame(dt)
         return
     end
 
-    if actors == nil or others == nil then
-        settings.debugPrint("actors or others nil, dropping out")
+    if others == nil then
+        settings.debugPrint("others nil, dropping out")
         exitSelectMenu()
         return
     end
 
-    -- up/down cycles actors
-    -- left/right cycles everything else
+    -- cycle targets
     if keys.forward.rise then
-        selectingActors = true
-        newTarget(actors:next())
+        newTarget(others:next())
     elseif keys.backward.rise then
-        selectingActors = true
-        newTarget(actors:previous())
+        newTarget(others:previous())
     elseif keys.left.rise then
-        selectingActors = false
         newTarget(others:previous())
     elseif keys.right.rise then
-        selectingActors = false
         newTarget(others:next())
     elseif inWorldSpace(currentTarget) == false then
-        -- our target went away. try the next one in the same list,
-        -- then fall back to the other list.
-        local first, second = actors, others
-        if not selectingActors then
-            first, second = others, actors
-        end
-        local replacement = first:next()
+        local replacement = others:next()
         if replacement ~= nil then
             newTarget(replacement)
-        else
-            replacement = second:next()
-            if replacement ~= nil then
-                selectingActors = not selectingActors
-                newTarget(replacement)
-            end
         end
     end
 
