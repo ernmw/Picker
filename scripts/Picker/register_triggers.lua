@@ -1,5 +1,5 @@
 --[[
-SelectMenu for OpenMW.
+Picker for OpenMW.
 Copyright (C) 2026 Erin Pentecost
 
 This program is free software: you can redistribute it and/or modify
@@ -34,7 +34,7 @@ local function init()
     end
     --- add this mod's activate button
     input.registerTriggerHandler("Activate", async:callback(
-        function() interfaces.SelectMenu.onActivate() end
+        function() interfaces.Picker.onActivate() end
             ))
 end
 

@@ -1,5 +1,5 @@
 --[[
-SelectMenu for OpenMW.
+Picker for OpenMW.
 Copyright (C) 2026 Erin Pentecost
 
 This program is free software: you can redistribute it and/or modify
@@ -15,10 +15,10 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ]]
-local settings   = require("scripts.SelectMenu.settings.settings")
+local settings   = require("scripts.Picker.settings.settings")
 local world = require('openmw.world')
 local aux_util = require('openmw_aux.util')
-local MOD_NAME = require("scripts.SelectMenu.ns")
+local MOD_NAME = require("scripts.Picker.ns")
 
 local function onPause()
     if settings.admin.pause then

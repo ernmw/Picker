@@ -1,4 +1,4 @@
-# SelectMenu
+# Picker
 
 OpenMW mod that lets you activate tiny objects and items that are hard to put the crosshair on.
 
@@ -12,8 +12,8 @@ OpenMW mod that lets you activate tiny objects and items that are hard to put th
 Requires OpenMW 0.52 or newer. Extract to your `mods/` folder. In your `openmw.cfg` file, add these lines in the correct spots:
 
 ```ini
-data="/wherevermymodsare/mods/SelectMenu"
-content=SelectMenu.omwscripts
+data="/wherevermymodsare/mods/Picker"
+content=Picker.omwscripts
 ```
 
 ### Sounds

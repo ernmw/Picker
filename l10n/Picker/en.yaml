@@ -1,4 +1,4 @@
-name: "SelectMenu"
+name: "Picker"
 description: "Selection menu for picking up tiny items."
 
 modSettingsAdminTitle: "Admin"
@@ -7,8 +7,6 @@ disable_description: "Turn the mod off."
 debugMode_name: "Debug Mode"
 debugMode_description: "Turn on verbose logging. Please turn this on and grab the log if you are going to report an issue."
 pause_name: "Pause"
-pause_description: "Enable to pause the game while in the SelectMenu."
+pause_description: "Enable to pause the game while in the Picker."
 
 modSettingsGameplayTitle: "Gameplay"
-activateKey_name: "Activate Key"
-activateKey_description: "Activates what you are looking at. If there is nothing to activate, pauses and lets you select a nearby object; press again to activate it. Unbind the vanilla Activate action from this key."

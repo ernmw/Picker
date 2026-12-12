@@ -1,5 +1,5 @@
 --[[
-SelectMenu for OpenMW.
+Picker for OpenMW.
 Copyright (C) 2026 Erin Pentecost
 
 This program is free software: you can redistribute it and/or modify
@@ -15,11 +15,11 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ]]
-local settings   = require("scripts.SelectMenu.settings.settings")
-local keytrack   = require("scripts.SelectMenu.keytrack")
-local radians    = require("scripts.SelectMenu.radians")
-local targets    = require("scripts.SelectMenu.targets")
-local MOD_NAME   = require("scripts.SelectMenu.ns")
+local settings   = require("scripts.Picker.settings.settings")
+local keytrack   = require("scripts.Picker.keytrack")
+local radians    = require("scripts.Picker.radians")
+local targets    = require("scripts.Picker.targets")
+local MOD_NAME   = require("scripts.Picker.ns")
 local input      = require("openmw.input")
 local interfaces = require("openmw.interfaces")
 local camera     = require("openmw.camera")
@@ -319,12 +319,12 @@ end
 
 --- select menu
 
-local inSelectMenu = false
+local inPicker = false
 local currentTarget = nil
 local others = nil
 local initialCameraMode = nil
 
-local function enterSelectMenu()
+local function enterPicker()
     local selection = buildSelection()
     if selection == nil then
         settings.debugPrint("Nothing in range to select.")
@@ -332,8 +332,8 @@ local function enterSelectMenu()
         return
     end
 
-    settings.debugPrint("Entering SelectMenu... ")
-    inSelectMenu = true
+    settings.debugPrint("Entering Picker... ")
+    inPicker = true
     others = selection.others
     currentTarget = selection.currentTarget
 
@@ -361,14 +361,14 @@ local function enterSelectMenu()
     end
 end
 
-local function exitSelectMenu()
+local function exitPicker()
     core.sound.stopSoundFile3d(getSoundFilePath("wind.mp3"), pself)
 
-    if not inSelectMenu then
+    if not inPicker then
         return
     end
-    settings.debugPrint("Exiting SelectMenu... ")
-    inSelectMenu = false
+    settings.debugPrint("Exiting Picker... ")
+    inPicker = false
 
     core.sendGlobalEvent(MOD_NAME .. "onUnpause")
     boundingBoxSizeCache = {}
@@ -398,7 +398,7 @@ local function onActivate()
     if not pself.type.getControlSwitch(pself, pself.type.CONTROL_SWITCH.Looking) then
         return
     end
-    if inSelectMenu then
+    if inPicker then
         -- activate the selected thing and leave the menu.
         if currentTarget and inWorldSpace(currentTarget) then
             settings.debugPrint("Activating selected %s", tostring(currentTarget.recordId))
@@ -409,7 +409,7 @@ local function onActivate()
         else
             playSound("cancel.mp3")
         end
-        exitSelectMenu()
+        exitPicker()
         return
     end
     if not canAct() then
@@ -419,7 +419,7 @@ local function onActivate()
     if focused then
         triggerVanillaActivate(focused)
     else
-        enterSelectMenu()
+        enterPicker()
     end
 end
 
@@ -433,7 +433,7 @@ local function newTarget(new)
 end
 
 local function onFrame(dt)
-    if not inSelectMenu then
+    if not inPicker then
         return
     end
 
@@ -445,13 +445,13 @@ local function onFrame(dt)
     if (uiInterface.getMode() ~= nil)
         or (not types.Player.getControlSwitch(pself, types.Player.CONTROL_SWITCH.Controls)) then
         settings.debugPrint("ui up or control loss, dropping out")
-        exitSelectMenu()
+        exitPicker()
         return
     end
 
     if others == nil then
         settings.debugPrint("others nil, dropping out")
-        exitSelectMenu()
+        exitPicker()
         return
     end
 
@@ -475,7 +475,7 @@ local function onFrame(dt)
         -- we have no valid targets at all.
         settings.debugPrint("No valid targets left.")
         playSound("cancel.mp3")
-        exitSelectMenu()
+        exitPicker()
         return
     end
 
@@ -485,7 +485,7 @@ end
 
 local function UiModeChanged(data)
     if (data.newMode ~= nil) and (data.oldMode == nil) then
-        exitSelectMenu()
+        exitPicker()
     end
 end
 
