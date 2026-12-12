@@ -9,11 +9,9 @@ Map the **Activate Key** in the mod settings. Then:
 - Opening any UI window (inventory, journal, etc.) cancels selection mode.
 - If nothing is in range, you'll hear a cancel sound.
 
-If you have the [(OpenMW) UI Toolkit](https://www.nexusmods.com/morrowind/mods/60303) installed, the selected object gets the normal tooltip popup. Otherwise you'll see a simple name box.
-
 ## Installing
 
-Requires OpenMW 0.49 or newer. Extract to your `mods/` folder. In your `openmw.cfg` file, add these lines in the correct spots:
+Requires OpenMW 0.52 or newer. Extract to your `mods/` folder. In your `openmw.cfg` file, add these lines in the correct spots:
 
 ```ini
 data="/wherevermymodsare/mods/SelectMenu"
@@ -23,10 +21,6 @@ content=SelectMenu.omwscripts
 ## Configuration
 
 Assign a key to **Activate Key** in the mod settings. Unbind that key from the vanilla Activate action first, otherwise pressing it while looking at an object will activate twice.
-
-## Credits
-
-Based on the target selection code from [ErnOneStick](https://github.com/erinpentecost/ErnOneStick) and the target detection from [ErnHUDHider](https://github.com/erinpentecost/ErnHUDHider).
 
 ### Sounds
 

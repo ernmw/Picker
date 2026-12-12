@@ -15,13 +15,25 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ]]
-local settings   = require("scripts.SelectMenu.settings.settings")
 local input      = require('openmw.input')
 local async      = require("openmw.async")
 local interfaces = require("openmw.interfaces")
 
+
+local storage = require("openmw.storage")
+local bindings = storage.playerSection("OMWInputBindings")
+
+
 local function init()
-    input.registerTriggerHandler(settings.activateTriggerKey, async:callback(
+    --- delete all other activate buttons
+    for id, binding in pairs(bindings:asTable()) do
+        print("Removing default bindings for Activate trigger...")
+        if binding.type == "trigger" and binding.key == "Activate" then
+            bindings:remove(id)
+        end
+    end
+    --- add this mod's activate button
+    input.registerTriggerHandler("Activate", async:callback(
         function() interfaces.SelectMenu.onActivate() end
             ))
 end

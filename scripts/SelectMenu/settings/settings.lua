@@ -24,8 +24,6 @@ local function groupKey(groupName)
     return 'Settings/' .. MOD_NAME .. '/' .. groupName
 end
 
-local activateTriggerKey = MOD_NAME .. "_Activate"
-
 local adminGroupKey     = groupKey("Admin")
 local gameplayGroupKey  = groupKey("Gameplay")
 
@@ -90,10 +88,6 @@ end
 
 local function playerInit()
     local input                 = require('openmw.input')
-    input.registerTrigger {
-        key = activateTriggerKey,
-        l10n = MOD_NAME,
-    }
 
     interfaces.Settings.registerPage {
         key = MOD_NAME,
@@ -109,18 +103,7 @@ local function playerInit()
         page = MOD_NAME,
         permanentStorage = true,
         order = 10,
-        settings = {
-            {
-                key = "glideKeyBinding",
-                renderer = "inputBinding",
-                name = "activateKey_name",
-                default = "i",
-                argument = {
-                    key = activateTriggerKey,
-                    type = "trigger",
-                }
-            }
-        }
+        settings = {}
     }
 end
 
@@ -170,5 +153,4 @@ return {
     gameplay = gameplayContainer,
     admin = adminContainer,
     debugPrint = debugPrint,
-    activateTriggerKey = activateTriggerKey,
 }
