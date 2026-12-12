@@ -16,10 +16,6 @@ data="/wherevermymodsare/mods/SelectMenu"
 content=SelectMenu.omwscripts
 ```
 
-## Configuration
-
-Assign a key to **Activate Key** in the mod settings. Unbind that key from the vanilla Activate action first, otherwise pressing it while looking at an object will activate twice.
-
 ### Sounds
 
 - Wind 1 Loop by jasoneweber -- https://freesound.org/s/179110/ -- License: Attribution 3.0
