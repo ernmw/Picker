@@ -238,7 +238,7 @@ local function render(s)
         props = {
             resource = white,
             color = BACKING_COLOR,
-            alpha = BACKING_ALPHA,
+            alpha = BACKING_ALPHA * s.backgroundOpacity,
             relativeSize = v2(1, 1),
         },
     })
@@ -269,6 +269,8 @@ local function render(s)
             autoSize = true,
             anchor = v2(0.5, 0.5),
             relativePosition = v2(0.5, 0.5),
+            textShadow = true,
+            textShadowColor = BACKING_COLOR,
         }
 
         if ownership.isOwned(s.items[idx]) then
@@ -360,10 +362,15 @@ local function open(items, index, options)
     local screenScale = math.max(1, ui.screenSize().y / 1080)
     local vertical = options.vertical ~= false
     local defaultLocation = options.defaultLocation ~= false
+    local backgroundOpacity = options.backgroundOpacity
+    if backgroundOpacity == nil then
+        backgroundOpacity = 0
+    end
     local s = {
         count = count,
         vertical = vertical,
         defaultLocation = defaultLocation,
+        backgroundOpacity = backgroundOpacity,
         textSize = math.floor(BASE_TEXT_SIZE * screenScale + 0.5),
         pos = index,
         target = index,

@@ -154,7 +154,18 @@ local function playerInit()
                 l10n = MOD_NAME,
                 items = carouselLocations,
             },
-        }
+        },
+        {
+                key = "carouselBackgroundOpacity",
+                name = "carouselBackgroundOpacity_name",
+                default = 0.2,
+                renderer = "number",
+                argument = {
+                    integer = false,
+                    min = 0,
+                    max = 1,
+                },
+        },
         }
     }
 end

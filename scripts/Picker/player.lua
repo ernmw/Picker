@@ -388,6 +388,7 @@ local function enterPicker()
         count = settings.gameplay.carouselCount,
         vertical = settings.gameplay.carouselOrientation == "vertical",
         defaultLocation = settings.gameplay.carouselLocation == "default",
+        backgroundOpacity = settings.gameplay.carouselBackgroundOpacity,
     })
 
     clearControls()
