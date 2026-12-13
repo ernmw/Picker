@@ -40,7 +40,7 @@ local v2 = util.vector2
 local LAYER = "Notification"
 local BASE_TEXT_SIZE = 18
 local PADDING = v2(14, 6)    -- space between the name and the selection box
-local GAP = 4                -- space between boxes
+local GAP = 4                -- space between boxes (the Flex `gap`, needs OpenMW 0.52)
 local BORDER = 2             -- selection box line width
 local ANIM_SECONDS = 0.15
 local MIN_CONTRAST = 0.5     -- opacity of an unselected item
@@ -223,7 +223,12 @@ local function render(s)
         },
     })
 
-    -- names
+    -- names. One Flex widget lays out every visible item, and its `gap`
+    -- property (OpenMW 0.52) puts GAP pixels between them. Items that have
+    -- faded out stay in the list at zero opacity so everything keeps its
+    -- place. Sliding is just moving the whole Flex.
+    local items = {}
+    local listAlong = GAP * (hi - lo)
     for k = lo, hi do
         local rel = k - s.pos
         -- closeness to the selection: 1 when selected, 0 when a full step away.
@@ -232,23 +237,53 @@ local function render(s)
         local outside = math.max(0, -s.before - rel, rel - s.after)
         local fade = clamp(1 - outside, 0, 1)
         local alpha = (MIN_CONTRAST + (1 - MIN_CONTRAST) * closeness) * fade
-        if alpha > 0.02 then
-            local idx = itemAt(n, k)
-            boxAt(s, idx)
-            table.insert(children, {
-                type = ui.TYPE.Text,
-                props = {
-                    text = s.names[idx],
-                    textSize = s.textSize,
-                    textColor = TEXT_COLOR,
-                    alpha = alpha,
-                    autoSize = true,
-                    anchor = v2(0.5, 0.5),
-                    position = center + axis(offsets[k] - shift),
+        local idx = itemAt(n, k)
+        local box = boxAt(s, idx)
+        listAlong = listAlong + (vertical and box.y or box.x)
+        table.insert(items, {
+            type = ui.TYPE.Widget,
+            props = { size = box },
+            content = ui.content {
+                {
+                    type = ui.TYPE.Text,
+                    props = {
+                        text = s.names[idx],
+                        textSize = s.textSize,
+                        textColor = TEXT_COLOR,
+                        alpha = alpha,
+                        autoSize = true,
+                        anchor = v2(0.5, 0.5),
+                        relativePosition = v2(0.5, 0.5),
+                    },
                 },
-            })
-        end
+            },
+        })
     end
+
+    -- The Flex starts at item lo. Put the center of item i on the center of
+    -- the root, then slide by the fraction we are between i and i+1.
+    local listStart = offsets[lo] - along(lo) / 2 - shift
+    local listPosition
+    local listSize
+    if vertical then
+        listPosition = v2(center.x - s.maxAcross / 2, center.y + listStart)
+        listSize = v2(s.maxAcross, listAlong)
+    else
+        listPosition = v2(center.x + listStart, center.y - s.maxAcross / 2)
+        listSize = v2(listAlong, s.maxAcross)
+    end
+    table.insert(children, {
+        type = ui.TYPE.Flex,
+        props = {
+            horizontal = not vertical,
+            autoSize = false,
+            gap = GAP,
+            align = ui.ALIGNMENT.Center,
+            position = listPosition,
+            size = listSize,
+        },
+        content = ui.content(items),
+    })
 
     -- the selection box. it resizes to fit whatever is sliding into it.
     local from = boxAt(s, itemAt(n, i))
