@@ -540,9 +540,8 @@ local function onFrame(dt)
     end
 
     -- Any UI mode (or loss of control) cancels the menu.
-    if (uiInterface.getMode() ~= nil)
-        or (not types.Player.getControlSwitch(pself, types.Player.CONTROL_SWITCH.Controls)) then
-        settings.debugPrint("ui up or control loss, dropping out")
+    if (not types.Player.getControlSwitch(pself, types.Player.CONTROL_SWITCH.Controls)) then
+        settings.debugPrint("control loss, dropping out")
         exitPicker()
         return
     end
@@ -585,7 +584,14 @@ end
 
 local function UiModeChanged(data)
     if (data.newMode ~= nil) and (data.oldMode == nil) then
-        exitPicker()
+        if inPicker then
+            exitPicker()
+            -- this flashes in a bad way
+            --[[if uiInterface.getMode() == "Interface" then
+                settings.debugPrint("auto closing interface")
+                uiInterface.removeMode("Interface")
+            end]]--
+        end
     end
 end
 
