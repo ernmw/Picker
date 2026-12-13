@@ -109,7 +109,7 @@ local function playerInit()
             key = "force1stperson",
             name = "force1stperson_name",
             description = "force1stperson_description",
-            default = true,
+            default = false,
             renderer = "checkbox"
         }, {
             key = "volume",
