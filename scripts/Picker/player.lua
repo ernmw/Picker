@@ -18,7 +18,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 local settings   = require("scripts.Picker.settings.settings")
 local keytrack   = require("scripts.Picker.keytrack")
 local radians    = require("scripts.Picker.radians")
-local targets    = require("scripts.Picker.targets")
+local targets           = require("scripts.Picker.targets")
+local carousel = require("scripts.Picker.carousel")
 local MOD_NAME   = require("scripts.Picker.ns")
 local input      = require("openmw.input")
 local interfaces = require("openmw.interfaces")
@@ -337,6 +338,12 @@ local function enterPicker()
     others = selection.others
     currentTarget = selection.currentTarget
 
+    carousel.open(others.gameObjects, others.currentIdx, {
+        count = settings.gameplay.carouselCount,
+        vertical = settings.gameplay.carouselOrientation == "vertical",
+        defaultLocation = settings.gameplay.carouselLocation == "default",
+    })
+
     clearControls()
     controlsInterface.overrideMovementControls(true)
     controlsInterface.overrideCombatControls(true)
@@ -364,6 +371,8 @@ local function enterPicker()
 end
 
 local function exitPicker()
+    carousel.close()
+
     core.sound.stopSoundFile3d(getSoundFilePath("wind.mp3"), pself)
 
     if not inPicker then
@@ -425,11 +434,17 @@ local function onActivate()
     end
 end
 
-local function newTarget(new)
+---@param new table entity
+---@param direction number
+local function newTarget(new, direction)
     if (new ~= nil) and (new ~= currentTarget) then
         uiInterface.setHudVisibility(true)
-        currentTarget = new
         settings.debugPrint("Looking at %s (%s)", tostring(new.recordId), tostring(new.id))
+        currentTarget = new
+        if others == nil then
+            error("others is nil")
+        end
+        carousel.select(others.gameObjects, others.currentIdx, direction)
         playSound("ping.mp3")
     end
 end
@@ -459,17 +474,17 @@ local function onFrame(dt)
 
     -- cycle targets
     if keys.forward.rise then
-        newTarget(others:previous())
+        newTarget(others:previous(), -1)
     elseif keys.backward.rise then
-        newTarget(others:next())
+        newTarget(others:next(), 1)
     elseif keys.left.rise then
-        newTarget(others:previous())
+        newTarget(others:previous(), -1)
     elseif keys.right.rise then
-        newTarget(others:next())
+        newTarget(others:next(), 1)
     elseif inWorldSpace(currentTarget) == false then
         local replacement = others:next()
         if replacement ~= nil then
-            newTarget(replacement)
+            newTarget(replacement, 1)
         end
     end
 
@@ -480,6 +495,8 @@ local function onFrame(dt)
         exitPicker()
         return
     end
+
+    carousel.onFrame(dt)
 
     -- point the camera at the active target.
     look(lockOnPosition(currentTarget), 0.3)

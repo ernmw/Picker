@@ -24,8 +24,11 @@ local function groupKey(groupName)
     return 'Settings/' .. MOD_NAME .. '/' .. groupName
 end
 
+local carouselDirections = { "vertical", "horizontal" }
+local carouselLocations = { "default", "opposite" }
+
 local adminGroupKey     = groupKey("Admin")
-local gameplayGroupKey  = groupKey("Gameplay")
+local gameplayGroupKey   = groupKey("Gameplay")
 
 local lookupFuncTable   = {
     __index = function(table, key)
@@ -119,6 +122,38 @@ local function playerInit()
                 min = 0,
                 max = 1,
             }
+        },
+        {
+                key = "carouselCount",
+                name = "carouselCount_name",
+                description = "carouselCount_description",
+                default = 5,
+                renderer = "number",
+                argument = {
+                    integer = true,
+                    min = 0,
+                    max = 15,
+                },
+        }, {
+            key = "carouselOrientation",
+            name = "carouselOrientation_name",
+            default = carouselDirections[1],
+            renderer = "select",
+            argument = {
+                disabled = false,
+                l10n = MOD_NAME,
+                items = carouselDirections,
+            },
+        }, {
+            key = "carouselLocation",
+            name = "carouselLocation_name",
+            default = carouselLocations[1],
+            renderer = "select",
+            argument = {
+                disabled = false,
+                l10n = MOD_NAME,
+                items = carouselLocations,
+            },
         }
         }
     }

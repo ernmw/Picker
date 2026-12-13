@@ -47,8 +47,10 @@ local MIN_CONTRAST = 0.5     -- opacity of an unselected item
 local BACKING_ALPHA = 0.4
 local TEXT_COLOR = util.color.rgb(0.875, 0.788, 0.624)
 local BACKING_COLOR = util.color.rgb(0, 0, 0)
-local VERTICAL_ANCHOR = v2(0.9, 0.5)   -- where the selected item sits on screen
-local HORIZONTAL_ANCHOR = v2(0.5, 0.9)
+local VERTICAL_ANCHOR   = v2(0.9, 0.5) -- where the selected item sits on screen
+local VERTICAL_ANCHOR_OPPOSITE   = v2(0.1, 0.5) -- where the selected item sits on screen
+local HORIZONTAL_ANCHOR        = v2(0.5, 0.9)
+local HORIZONTAL_ANCHOR_OPPOSITE = v2(0.5, 0.1)
 
 local white = ui.texture { path = "white" }
 
@@ -99,11 +101,8 @@ local function measure(name, textSize)
     local key = tostring(textSize) .. ":" .. name
     local size = sizeCache[key]
     if size == nil then
-        local ok, result = pcall(ui.calculateTextSize, name, textSize)
-        if not ok or result == nil then
-            result = v2(#name * textSize * 0.55, textSize * 1.2)
-        end
-        size = result + PADDING * 2
+        --- guess size
+        size = v2(#name * textSize * 0.55, textSize * 1.2) + PADDING * 2
         sizeCache[key] = size
     end
     return size
@@ -300,9 +299,11 @@ local function open(items, index, options)
 
     local screenScale = math.max(1, ui.screenSize().y / 1080)
     local vertical = options.vertical ~= false
+    local defaultLocation = options.defaultLocation ~= false
     local s = {
         count = count,
         vertical = vertical,
+        defaultLocation = defaultLocation,
         textSize = math.floor(BASE_TEXT_SIZE * screenScale + 0.5),
         pos = index,
         target = index,
@@ -312,11 +313,22 @@ local function open(items, index, options)
     }
     setItems(s, items)
 
+    local rPos = {
+        [true] = {
+            [true] = VERTICAL_ANCHOR,
+            [false] = VERTICAL_ANCHOR_OPPOSITE,
+        },
+        [false] = {
+            [true] = HORIZONTAL_ANCHOR,
+            [false] = HORIZONTAL_ANCHOR_OPPOSITE,
+        },
+    }
+
     s.element = ui.create {
         layer = LAYER,
         type = ui.TYPE.Widget,
         props = {
-            relativePosition = vertical and VERTICAL_ANCHOR or HORIZONTAL_ANCHOR,
+            relativePosition = rPos[vertical][defaultLocation],
             anchor = v2(0.5, 0.5),
             size = s.rootSize,
         },
