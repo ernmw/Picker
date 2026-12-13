@@ -49,8 +49,6 @@ local MIN_CONTRAST = 0.5     -- opacity of an unselected item
 local BACKING_ALPHA = 0.4
 local TEXT_COLOR                 = util.color.rgb(0.875, 0.788, 0.624)
 local TEXT_OWNED_COLOR = util.color.rgb(1, 0.1, 0.1)
-local TEXT_BLOCKED_COLOR = util.color.rgb(0.45, 0.45, 0.45) -- can't be activated
-local BLOCKED_CONTRAST = 0.7  -- extra dimming for blocked items
 local BACKING_COLOR = util.color.rgb(0, 0, 0)
 local VERTICAL_ANCHOR   = v2(0.9, 0.5) -- where the selected item sits on screen
 local VERTICAL_ANCHOR_OPPOSITE   = v2(0.1, 0.5) -- where the selected item sits on screen
@@ -278,11 +276,6 @@ local function render(s)
         if ownership.isOwned(s.items[idx]) then
             props.textColor = TEXT_OWNED_COLOR
         end
-        if s.blocked ~= nil and s.items[idx] ~= nil and s.blocked[s.items[idx].id] then
-            -- something is in front of it, so it can't be activated from here.
-            props.textColor = TEXT_BLOCKED_COLOR
-            props.alpha = props.alpha * BLOCKED_CONTRAST
-        end
 
         -- Every item has its own border: a plain Widget with the standard MWUI
         -- borders template, sized to the item with relativeSize, so it always
@@ -437,19 +430,13 @@ local function select(items, index, direction)
         return
     end
 
-    -- how many positions we moved, and which way (negative is previous).
-    -- Landing a few places away happens when blocked items are skipped. Slide
-    -- across them instead of jumping, as long as they're on screen.
     local step = nil
     if oldN == n and n > 1 then
-        if direction == 1 or direction == -1 then
-            local k = ((index - oldIdx) * direction) % n
-            if k >= 1 and k <= math.max(s.shown, 1) then
-                step = k * direction
-            end
+        if (direction == 1 or direction == -1) and itemAt(n, s.target + direction) == index then
+            step = direction
         else
             local d = wrapDelta(oldIdx, index, n)
-            if d ~= 0 and math.abs(d) <= math.max(s.shown, 1) then
+            if d == 1 or d == -1 then
                 step = d
             end
         end
@@ -467,19 +454,6 @@ local function select(items, index, direction)
         s.pos = index
         s.animating = false
     end
-    render(s)
-end
-
---- Tell the carousel which items can't be activated (a set keyed by object id).
---- They're drawn grayed out. The set is kept by reference, so call this again
---- (or select) after changing it.
----@param blocked table|nil
-local function setBlocked(blocked)
-    local s = state
-    if s == nil then
-        return
-    end
-    s.blocked = blocked
     render(s)
 end
 
@@ -503,7 +477,6 @@ end
 return {
     open = open,
     select = select,
-    setBlocked = setBlocked,
     close = close,
     onFrame = onFrame,
     isOpen = function() return state ~= nil end,
