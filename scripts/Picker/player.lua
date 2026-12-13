@@ -17,7 +17,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ]]
 local settings   = require("scripts.Picker.settings.settings")
 local keytrack   = require("scripts.Picker.keytrack")
-local radians    = require("scripts.Picker.radians")
+local radians           = require("scripts.Picker.radians")
 local targets           = require("scripts.Picker.targets")
 local carousel = require("scripts.Picker.carousel")
 local MOD_NAME   = require("scripts.Picker.ns")

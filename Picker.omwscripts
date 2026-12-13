@@ -2,5 +2,6 @@ PLAYER: scripts/Picker/register_triggers.lua
 MENU: scripts/Picker/settings/menu_settings.lua
 GLOBAL: scripts/Picker/settings/global_settings.lua
 
+PLAYER: scripts/Picker/ownership.lua
 PLAYER: scripts/Picker/player.lua
 GLOBAL: scripts/Picker/global.lua

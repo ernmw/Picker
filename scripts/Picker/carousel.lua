@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 local ui   = require("openmw.ui")
 local util = require("openmw.util")
 local core = require("openmw.core")
+local ownership    = require("openmw.interfaces").PickerOwnership
 
 -- A list carousel that shows the targets in range.
 --
@@ -45,7 +46,8 @@ local BORDER = 2             -- selection box line width
 local ANIM_SECONDS = 0.15
 local MIN_CONTRAST = 0.5     -- opacity of an unselected item
 local BACKING_ALPHA = 0.4
-local TEXT_COLOR = util.color.rgb(0.875, 0.788, 0.624)
+local TEXT_COLOR                 = util.color.rgb(0.875, 0.788, 0.624)
+local TEXT_OWNED_COLOR = util.color.rgb(1, 0.1, 0.1)
 local BACKING_COLOR = util.color.rgb(0, 0, 0)
 local VERTICAL_ANCHOR   = v2(0.9, 0.5) -- where the selected item sits on screen
 local VERTICAL_ANCHOR_OPPOSITE   = v2(0.1, 0.5) -- where the selected item sits on screen
@@ -240,21 +242,28 @@ local function render(s)
         local idx = itemAt(n, k)
         local box = boxAt(s, idx)
         listAlong = listAlong + (vertical and box.y or box.x)
+
+        local props = {
+            text = s.names[idx],
+            textSize = s.textSize,
+            textColor = TEXT_COLOR,
+            alpha = alpha,
+            autoSize = true,
+            anchor = v2(0.5, 0.5),
+            relativePosition = v2(0.5, 0.5),
+        }
+
+        if ownership.isOwned(s.items[idx]) then
+            props.textColor = TEXT_OWNED_COLOR
+        end
+
         table.insert(items, {
             type = ui.TYPE.Widget,
             props = { size = box },
             content = ui.content {
                 {
                     type = ui.TYPE.Text,
-                    props = {
-                        text = s.names[idx],
-                        textSize = s.textSize,
-                        textColor = TEXT_COLOR,
-                        alpha = alpha,
-                        autoSize = true,
-                        anchor = v2(0.5, 0.5),
-                        relativePosition = v2(0.5, 0.5),
-                    },
+                    props = props,
                 },
             },
         })
@@ -313,6 +322,7 @@ end
 --- public
 
 local function close()
+    ownership.clearCache()
     if state ~= nil then
         if state.element ~= nil then
             state.element:destroy()
