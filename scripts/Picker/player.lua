@@ -224,7 +224,9 @@ local function look(worldVector)
 
     -- safety for when we're too close
     if (util.vector2(pself.position.x, pself.position.y) - util.vector2(worldVector.x, worldVector.y)):length2() < 200 then
-        return
+        -- we don't move the camera for something this close, so it's as
+        -- settled as it's going to get.
+        return true
     end
 
     local direction = (worldVector - origin):normalize()
@@ -251,6 +253,19 @@ local function look(worldVector)
         or (aimYaw == targetYaw and aimPitch == targetPitch) then
         flushAim()
     end
+
+    -- true once we've landed exactly on the target.
+    return aimYaw == targetYaw and aimPitch == targetPitch
+end
+
+local CAUGHT_UP_EPSILON = 3e-3 -- radians
+local SETTLE_TIMEOUT = 0.4     -- seconds. don't wait forever for the player to catch up.
+
+-- cameraCaughtUp is true once the player's real rotation (which the camera
+-- follows) has arrived at our aim. Until then, the focus ray is still sweeping.
+local function cameraCaughtUp()
+    return math.abs(radians.subtract(pself.rotation:getYaw(), aimYaw)) < CAUGHT_UP_EPSILON
+        and math.abs(radians.subtract(pself.rotation:getPitch(), aimPitch)) < CAUGHT_UP_EPSILON
 end
 
 --- input
@@ -370,6 +385,15 @@ local inPicker = false
 local currentTarget = nil
 local others = nil
 local initialCameraMode = nil
+-- blocked is the set (by object id) of targets that have something else in
+-- front of them. They're grayed out and can't be activated from the picker.
+local blocked = {}
+-- verifiedTarget is the last target we checked for being blocked.
+local verifiedTarget = nil
+-- lastDirection is which way we last moved through the list (1 or -1).
+local lastDirection = 1
+-- settledSince is when the camera landed on the current target (real time).
+local settledSince = nil
 
 local function enterPicker()
     local selection = buildSelection()
@@ -384,12 +408,18 @@ local function enterPicker()
     others = selection.others
     currentTarget = selection.currentTarget
 
+    blocked = {}
+    verifiedTarget = nil
+    lastDirection = 1
+    settledSince = nil
+
     carousel.open(others.gameObjects, others.currentIdx, {
         count = settings.gameplay.carouselCount,
         vertical = settings.gameplay.carouselOrientation == "vertical",
         defaultLocation = settings.gameplay.carouselLocation == "default",
         backgroundOpacity = settings.gameplay.carouselBackgroundOpacity,
     })
+    carousel.setBlocked(blocked)
 
     clearControls()
     controlsInterface.overrideMovementControls(true)
@@ -451,6 +481,9 @@ local function exitPicker()
 
     currentTarget = nil
     others = nil
+    blocked = {}
+    verifiedTarget = nil
+    settledSince = nil
 end
 
 local function onActivate()
@@ -464,17 +497,30 @@ local function onActivate()
         return
     end
     if inPicker then
-        -- activate the selected thing and leave the menu.
-        if currentTarget and inWorldSpace(currentTarget) then
-            settings.debugPrint("Activating selected %s", tostring(currentTarget.recordId))
-            flushAim()
-            core.sendGlobalEvent(MOD_NAME .. "onActivate", {
-                entity = currentTarget,
-                player = pself,
-            })
-        else
+        if currentTarget == nil or not inWorldSpace(currentTarget) then
             playSound("cancel.mp3")
+            exitPicker()
+            return
         end
+        -- Something in front of the selected thing can't be activated from
+        -- here. Activating it as well would activate both.
+        if blocked[currentTarget.id] then
+            playSound("cancel.mp3")
+            return
+        end
+        local focused = getFocusedActivatable()
+        if focused ~= nil and focused.id ~= currentTarget.id then
+            settings.debugPrint("%s is blocked by %s", tostring(currentTarget.recordId), tostring(focused.recordId))
+            playSound("cancel.mp3")
+            return
+        end
+        -- activate the selected thing and leave the menu.
+        settings.debugPrint("Activating selected %s", tostring(currentTarget.recordId))
+        flushAim()
+        core.sendGlobalEvent(MOD_NAME .. "onActivate", {
+            entity = currentTarget,
+            player = pself,
+        })
         exitPicker()
         return
     end
@@ -482,9 +528,7 @@ local function onActivate()
         return
     end
     local focused = getFocusedActivatable()
-    if focused then
-        triggerVanillaActivate(focused)
-    else
+    if not focused then
         enterPicker()
     end
 end
@@ -496,12 +540,69 @@ local function newTarget(new, direction)
         uiInterface.setHudVisibility(true)
         settings.debugPrint("Looking at %s (%s)", tostring(new.recordId), tostring(new.id))
         currentTarget = new
+        if direction == 1 or direction == -1 then
+            lastDirection = direction
+        end
+        settledSince = nil
         if others == nil then
             error("others is nil")
         end
         carousel.select(others.gameObjects, others.currentIdx, direction)
         playSound("ping.mp3")
     end
+end
+
+-- cycle moves through the list in the given direction, skipping anything that
+-- is blocked. Returns nil if there is nothing to move to.
+---@param direction number 1 for next, -1 for previous
+local function cycle(direction)
+    for _ = 1, #others.gameObjects do
+        local candidate
+        if direction > 0 then
+            candidate = others:next()
+        else
+            candidate = others:previous()
+        end
+        if candidate == nil then
+            return nil
+        end
+        if not blocked[candidate.id] then
+            return candidate
+        end
+    end
+    return nil
+end
+
+-- verifyTarget runs once the camera has finished settling on the current
+-- target. If something else is under the crosshair, then it's in front of the
+-- target and would be activated along with it. Gray the target out and keep
+-- moving the way we were going.
+local function verifyTarget()
+    if settledSince == nil or currentTarget == nil or currentTarget == verifiedTarget then
+        return
+    end
+    if not cameraCaughtUp() and (core.getRealTime() - settledSince) < SETTLE_TIMEOUT then
+        return
+    end
+    verifiedTarget = currentTarget
+
+    local focused = getFocusedActivatable()
+    if focused == nil or focused.id == currentTarget.id then
+        return
+    end
+
+    settings.debugPrint("%s is blocked by %s", tostring(currentTarget.recordId), tostring(focused.recordId))
+    blocked[currentTarget.id] = true
+    carousel.setBlocked(blocked)
+
+    local replacement = cycle(lastDirection)
+    if replacement == nil then
+        settings.debugPrint("Everything is blocked.")
+        playSound("cancel.mp3")
+        exitPicker()
+        return
+    end
+    newTarget(replacement, lastDirection)
 end
 
 local function onFrame(dt)
@@ -529,15 +630,15 @@ local function onFrame(dt)
 
     -- cycle targets
     if keys.forward.rise then
-        newTarget(others:previous(), -1)
+        newTarget(cycle(-1), -1)
     elseif keys.backward.rise then
-        newTarget(others:next(), 1)
+        newTarget(cycle(1), 1)
     elseif keys.left.rise then
-        newTarget(others:previous(), -1)
+        newTarget(cycle(-1), -1)
     elseif keys.right.rise then
-        newTarget(others:next(), 1)
+        newTarget(cycle(1), 1)
     elseif inWorldSpace(currentTarget) == false then
-        local replacement = others:next()
+        local replacement = cycle(1)
         if replacement ~= nil then
             newTarget(replacement, 1)
         end
@@ -554,7 +655,14 @@ local function onFrame(dt)
     carousel.onFrame(dt)
 
     -- point the camera at the active target.
-    look(lockOnPosition(currentTarget))
+    if look(lockOnPosition(currentTarget)) then
+        settledSince = settledSince or core.getRealTime()
+    else
+        settledSince = nil
+    end
+
+    -- once it's there, make sure nothing is in the way.
+    verifyTarget()
 end
 
 local function UiModeChanged(data)
