@@ -25,13 +25,6 @@ local bindings = storage.playerSection("OMWInputBindings")
 
 
 local function init()
-    --- delete all other activate buttons
-    for id, binding in pairs(bindings:asTable()) do
-        print("Removing default bindings for Activate trigger...")
-        if binding.type == "trigger" and binding.key == "Activate" then
-            bindings:remove(id)
-        end
-    end
     --- add this mod's activate button
     input.registerTriggerHandler("Activate", async:callback(
         function() interfaces.Picker.onActivate() end

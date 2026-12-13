@@ -18,7 +18,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 local ui   = require("openmw.ui")
 local util = require("openmw.util")
 local core = require("openmw.core")
-local ownership    = require("openmw.interfaces").PickerOwnership
+local interfaces   = require("openmw.interfaces")
+local ownership    = interfaces.PickerOwnership
 
 -- A list carousel that shows the targets in range.
 --
@@ -42,7 +43,7 @@ local LAYER = "Notification"
 local BASE_TEXT_SIZE = 18
 local PADDING = v2(14, 6)    -- space between the name and the selection box
 local GAP = 4                -- space between boxes (the Flex `gap`, needs OpenMW 0.52)
-local BORDER = 2             -- selection box line width
+local BACKING_PADDING = 4    -- space between the list and the edge of the backing
 local ANIM_SECONDS = 0.15
 local MIN_CONTRAST = 0.5     -- opacity of an unselected item
 local BACKING_ALPHA = 0.4
@@ -158,13 +159,41 @@ local function setItems(s, items)
         s.maxAcross = math.max(s.maxAcross, across)
     end
 
-    local slot = s.maxAlong + GAP
-    local rootAlong = (2 * math.max(s.before, s.after) + 3) * slot
-    local rootAcross = s.maxAcross + 2 * (GAP + BORDER)
+    -- The backing panel is the root widget, sized once to fit the list. It must
+    -- not change as we cycle, so size it for the worst case: the largest
+    -- stretch of names that can ever sit before the selected item, and the
+    -- largest that can ever sit after it. The selected item's center stays a
+    -- fixed distance from the start.
+    local function alongOf(idx)
+        local box = boxAt(s, idx)
+        return s.vertical and box.y or box.x
+    end
+    local before, after = 0, 0
+    for i = 1, n do
+        local half = alongOf(i) / 2
+        local toStart = half
+        for d = 1, s.before do
+            toStart = toStart + GAP + alongOf(itemAt(n, i - d))
+        end
+        local toEnd = half
+        for d = 1, s.after do
+            toEnd = toEnd + GAP + alongOf(itemAt(n, i + d))
+        end
+        before = math.max(before, toStart)
+        after = math.max(after, toEnd)
+    end
+    local rootAlong = 2 * BACKING_PADDING + before + after
+    local rootAcross = s.maxAcross + 2 * BACKING_PADDING
+    local centerAlong = BACKING_PADDING + before
     if s.vertical then
         s.rootSize = v2(rootAcross, rootAlong)
+        s.center = v2(rootAcross / 2, centerAlong)
+        -- anchor so the selected item sits right on the on-screen position.
+        s.anchor = v2(0.5, centerAlong / rootAlong)
     else
         s.rootSize = v2(rootAlong, rootAcross)
+        s.center = v2(centerAlong, rootAcross / 2)
+        s.anchor = v2(centerAlong / rootAlong, 0.5)
     end
 end
 
@@ -174,7 +203,7 @@ local function render(s)
         return
     end
     local vertical = s.vertical
-    local center = s.rootSize / 2
+    local center = s.center
 
     local function along(k)
         local box = boxAt(s, itemAt(n, k))
@@ -203,25 +232,14 @@ local function render(s)
 
     local children = {}
 
-    -- backing panel, to keep the names readable.
-    local slot = s.maxAlong + GAP
-    local backingAlong = s.shown * slot + GAP
-    local backingCenter = center + axis((s.after - s.before) / 2 * slot)
-    local backingSize
-    if vertical then
-        backingSize = v2(s.maxAcross + 2 * GAP, backingAlong)
-    else
-        backingSize = v2(backingAlong, s.maxAcross + 2 * GAP)
-    end
+    -- backing panel, to keep the names readable. it fills the root widget.
     table.insert(children, {
         type = ui.TYPE.Image,
         props = {
             resource = white,
             color = BACKING_COLOR,
             alpha = BACKING_ALPHA,
-            anchor = v2(0.5, 0.5),
-            position = backingCenter,
-            size = backingSize,
+            relativeSize = v2(1, 1),
         },
     })
 
@@ -257,10 +275,24 @@ local function render(s)
             props.textColor = TEXT_OWNED_COLOR
         end
 
+        -- Every item has its own border: a plain Widget with the standard MWUI
+        -- borders template, sized to the item with relativeSize, so it always
+        -- matches. It's only visible while the item is selected, and
+        -- cross-fades as the selection slides past.
+        local border = {
+            type = ui.TYPE.Widget,
+            template = interfaces.MWUI.templates.borders,
+            props = {
+                relativeSize = v2(1, 1),
+                alpha = closeness * fade,
+            },
+        }
+
         table.insert(items, {
             type = ui.TYPE.Widget,
             props = { size = box },
             content = ui.content {
+                border,
                 {
                     type = ui.TYPE.Text,
                     props = props,
@@ -287,34 +319,17 @@ local function render(s)
             horizontal = not vertical,
             autoSize = false,
             gap = GAP,
-            align = ui.ALIGNMENT.Center,
+            -- `arrange` is the cross axis (centers names across the list's
+            -- width when vertical); `align` would be the main axis.
+            arrange = ui.ALIGNMENT.Center,
             position = listPosition,
             size = listSize,
         },
         content = ui.content(items),
     })
 
-    -- the selection box. it resizes to fit whatever is sliding into it.
-    local from = boxAt(s, itemAt(n, i))
-    local to = boxAt(s, itemAt(n, i + 1))
-    local size = from + (to - from) * f
-    local topLeft = center - size / 2
-    local function line(pos, lineSize)
-        table.insert(children, {
-            type = ui.TYPE.Image,
-            props = {
-                resource = white,
-                color = TEXT_COLOR,
-                position = pos,
-                size = lineSize,
-            },
-        })
-    end
-    line(topLeft, v2(size.x, BORDER))
-    line(topLeft + v2(0, size.y - BORDER), v2(size.x, BORDER))
-    line(topLeft, v2(BORDER, size.y))
-    line(topLeft + v2(size.x - BORDER, 0), v2(BORDER, size.y))
-
+    s.element.layout.props.size = s.rootSize
+    s.element.layout.props.anchor = s.anchor
     s.element.layout.content = ui.content(children)
     s.element:update()
 end
@@ -374,7 +389,7 @@ local function open(items, index, options)
         type = ui.TYPE.Widget,
         props = {
             relativePosition = rPos[vertical][defaultLocation],
-            anchor = v2(0.5, 0.5),
+            anchor = s.anchor,
             size = s.rootSize,
         },
         content = ui.content {},
