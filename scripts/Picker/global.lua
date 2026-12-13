@@ -16,9 +16,58 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ]]
 local settings   = require("scripts.Picker.settings.settings")
-local world = require('openmw.world')
-local aux_util = require('openmw_aux.util')
-local MOD_NAME = require("scripts.Picker.ns")
+local world                  = require("openmw.world")
+local types = require("openmw.types")
+local aux_util = require("openmw_aux.util")
+local MOD_NAME               = require("scripts.Picker.ns")
+local interfaces = require("openmw.interfaces")
+local activationInterface = interfaces.Activation
+
+local function getRecord(entity)
+    return entity.type.records[entity.recordId]
+end
+
+local validTypes = {
+    [types.Activator] = true,
+    [types.Apparatus] = true,
+    [types.Armor] = true,
+    [types.Book] = true,
+    [types.Clothing] = true,
+    [types.Container] = true,
+    [types.Door] = true,
+    [types.Ingredient] = true,
+    [types.Item] = true,
+    [types.Light] = true,
+    [types.Lockpick] = true,
+    [types.Miscellaneous] = true,
+    [types.Potion] = true,
+    [types.Probe] = true,
+    [types.Repair] = true,
+    [types.Weapon] = true,
+}
+
+local selectedObjectByPlayer = {}
+
+local function activationHandler(object, actor)
+    if selectedObjectByPlayer[actor] == nil then
+        -- don't override anything if not in picker.
+        return true
+    end
+    if object ~= selectedObjectByPlayer[actor] then
+        settings.debugPrint("Preventing activation of %s", tostring(getRecord(object).id))
+        return false
+    end
+    -- allow activation
+    settings.debugPrint("Allowing activation of %s", tostring(getRecord(object).id))
+    return true
+end
+
+local function addActivationHandler()
+    for t, _ in pairs(validTypes) do
+        activationInterface.addHandlerForType(t, activationHandler)
+    end
+end
+addActivationHandler()
 
 local function onPause()
     if settings.admin.pause then
@@ -36,28 +85,68 @@ local function onRotate(data)
     data.object:teleport(data.object.cell, data.object.position, data.rotation)
 end
 
-local onNextFrame = nil
+---@class delayFn
+---@field fn function
+---@field delay number
+
+---@type delayFn[]
+local delayedFns = {}
 
 local function onActivate(data)
+    settings.debugPrint("disabling activations for player except for "..getRecord(data.entity).name)
+    selectedObjectByPlayer[data.player] = data.entity
     --settings.debugPrint("onActivate(" .. aux_util.deepToString(data, 3) .. ")...")
     if world.isWorldPaused() then
         --settings.debugPrint("paused; scheduling next-frame activate")
-        onNextFrame = function()
-            --settings.debugPrint("doing next-frame activate")
-            data.entity:activateBy(data.player)
-        end
+        table.insert(delayedFns, {
+            fn = function()
+                settings.debugPrint("activating "..getRecord(data.entity).name)
+                --settings.debugPrint("doing next-frame activate")
+                data.entity:activateBy(data.player)
+            end,
+            delay = 1,
+        })
     else
+        settings.debugPrint("activating "..getRecord(data.entity).name)
         data.entity:activateBy(data.player)
     end
+
+    table.insert(delayedFns, {
+        fn = function()
+        settings.debugPrint("re-enabling activations for player")
+        selectedObjectByPlayer[data.player] = nil
+    end,
+    delay = 4,
+    })
 end
 
 local function onUpdate(dt)
     if dt == 0 then
         return
     end
-    if onNextFrame ~= nil then
-        onNextFrame()
-        onNextFrame = nil
+    if #delayedFns == 0 then
+        return
+    end
+    ---@type delayFn[]
+    local replace = {}
+    for _, dfn in pairs(delayedFns) do
+        if dfn.delay <= 0 then
+            dfn.fn()
+        else
+            dfn.delay = dfn.delay - 1
+            table.insert(replace, dfn)
+        end
+    end
+    delayedFns = replace
+end
+
+local function onAllowActivations(data)
+    if data.allow then
+        settings.debugPrint("disabling all activations for player")
+        selectedObjectByPlayer[data.player] = true
+    else
+        settings.debugPrint("enabling all activations for player")
+        selectedObjectByPlayer[data.player] = nil
     end
 end
 
@@ -67,6 +156,7 @@ return {
         [MOD_NAME .. "onUnpause"] = onUnpause,
         [MOD_NAME .. "onRotate"] = onRotate,
         [MOD_NAME .. "onActivate"] = onActivate,
+        [MOD_NAME .. "onDisableActivation"] = onAllowActivations,
     },
     engineHandlers = {
         onUpdate = onUpdate,

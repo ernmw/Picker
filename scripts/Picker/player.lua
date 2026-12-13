@@ -31,9 +31,26 @@ local types      = require("openmw.types")
 local nearby     = require("openmw.nearby")
 local controlsInterface   = interfaces.Controls
 local cameraInterface = interfaces.Camera
-local uiInterface = interfaces.UI
+local uiInterface       = interfaces.UI
 
 local SOUND_VOLUME = 1
+
+
+local validTypes = {
+    [types.Item] = true,
+    [types.Activator] = true,
+    [types.Container] = true,
+    [types.Door] = true,
+}
+
+local function validTypeOfObject(object)
+    for t, _ in pairs(validTypes) do
+        if t.objectIsInstance(object) then
+            return true
+        end
+    end
+    return false
+end
 
 --- helpers
 
@@ -320,6 +337,9 @@ local function buildSelection()
             -- only instances with names can be targeted
             return false
         end
+        if not validTypeOfObject(e) then
+            return false
+        end
         if getDistance(playerHead, e) > reach then
             return false
         end
@@ -327,7 +347,7 @@ local function buildSelection()
     end
 
     local others = {}
-    for _, list in ipairs({ nearby.activators, nearby.actors, nearby.items, nearby.doors, nearby.containers }) do
+    for _, list in ipairs({ nearby.activators, nearby.items, nearby.doors, nearby.containers }) do
         for _, e in ipairs(list) do
             table.insert(others, e)
         end
@@ -416,9 +436,10 @@ local function enterPicker()
             loop = true,
         })
     end
+    core.sendGlobalEvent(MOD_NAME .. "onAllowActivations", {player=pself,allow=false})
 end
 
-local function exitPicker()
+local function exitPicker(pickedItem)
     carousel.close()
 
     core.sound.stopSoundFile3d(getSoundFilePath("wind.mp3"), pself)
@@ -451,6 +472,10 @@ local function exitPicker()
 
     currentTarget = nil
     others = nil
+
+    if pickedItem == nil then
+        core.sendGlobalEvent(MOD_NAME .. "onAllowActivations", {player=pself,allow=true})
+    end
 end
 
 local function onActivate()
@@ -472,10 +497,11 @@ local function onActivate()
                 entity = currentTarget,
                 player = pself,
             })
+            exitPicker(currentTarget)
         else
             playSound("cancel.mp3")
+            exitPicker()
         end
-        exitPicker()
         return
     end
     if not canAct() then
