@@ -163,48 +163,94 @@ end
 
 --- camera aiming
 
-local function targetAngles(worldVector, t)
-    -- This swings the viewport toward worldVector
-    if t == nil then
-        t = 1
-    end
+-- Why this is written the way it is:
+-- The camera follows pself.rotation, and the player's rotation is changed by a
+-- global script (teleport), so pself.rotation lags behind what we asked for
+-- by a frame or more. If we aim by reading pself.rotation every frame, we
+-- keep re-aiming from stale data and the camera stutters. Instead we keep our
+-- own aim (aimYaw/aimPitch), ease it with real time, and only *send* it to
+-- the player. We never read pself.rotation back while aiming, and we don't
+-- touch the camera's yaw/pitch directly, since the camera tracks the player.
+local AIM_RATE = 20      -- higher is snappier. about 0.3 per frame at 60fps.
+local AIM_EPSILON = 1e-3 -- radians. close enough to snap to the target.
+local SEND_EPSILON = 1e-4
 
-    local currentYaw = pself.rotation:getYaw()
-    local currentPitch = pself.rotation:getPitch()
+local aimYaw = 0
+local aimPitch = 0
+local sentYaw = 0
+local sentPitch = 0
+local lastAimTime = nil
 
-    -- safety for when we're too close
-    if (util.vector2(pself.position.x, pself.position.y) - util.vector2(worldVector.x, worldVector.y)):length2() < 200 then
-        return {
-            yaw = currentYaw,
-            pitch = currentPitch,
-        }
-    end
-
-    local direction = (worldVector - camera.getPosition()):normalize()
-    local targetYaw = util.normalizeAngle(math.atan2(direction.x, direction.y))
-    local targetPitch = util.normalizeAngle(-math.asin(direction.z))
-
-    return {
-        yaw = radians.lerpAngle(currentYaw, targetYaw, t),
-        pitch = radians.lerpAngle(currentPitch, targetPitch, t),
-    }
-end
-
-local function look(worldVector, t)
-    -- This works during pause, since the global script teleports the player.
-    local angles = targetAngles(worldVector, t)
-
-    if radians.anglesAlmostEqual(pself.rotation:getYaw(), angles.yaw) and radians.anglesAlmostEqual(pself.rotation:getPitch(), angles.pitch) then
-        return
-    end
-
-    -- Actually rotate the player so they are facing that direction.
-    -- This will also change the camera to match.
+local function sendAim()
+    sentYaw = aimYaw
+    sentPitch = aimPitch
     local trans = util.transform
     core.sendGlobalEvent(MOD_NAME .. "onRotate", {
         object = pself,
-        rotation = trans.rotateZ(angles.yaw) * trans.rotateX(angles.pitch)
+        rotation = trans.rotateZ(aimYaw) * trans.rotateX(aimPitch)
     })
+end
+
+-- flushAim makes sure the player's real rotation matches our aim.
+local function flushAim()
+    if (math.abs(radians.subtract(sentYaw, aimYaw)) > 0)
+        or (math.abs(radians.subtract(sentPitch, aimPitch)) > 0) then
+        sendAim()
+    end
+end
+
+local function resetAim()
+    aimYaw = pself.rotation:getYaw()
+    aimPitch = pself.rotation:getPitch()
+    sentYaw = aimYaw
+    sentPitch = aimPitch
+    lastAimTime = core.getRealTime()
+end
+
+-- aimOrigin is where the view ray starts: the camera itself. In third person
+-- that is well behind and above the player's head, so aiming from anywhere
+-- else puts the crosshair off the target.
+local function aimOrigin()
+    return camera.getPosition()
+end
+
+local function look(worldVector)
+    -- This works during pause, since the global script teleports the player.
+    local nowTime = core.getRealTime()
+    local dt = util.clamp(nowTime - (lastAimTime or nowTime), 0, 0.1)
+    lastAimTime = nowTime
+
+    local origin = aimOrigin()
+
+    -- safety for when we're too close
+    if (util.vector2(pself.position.x, pself.position.y) - util.vector2(worldVector.x, worldVector.y)):length2() < 200 then
+        return
+    end
+
+    local direction = (worldVector - origin):normalize()
+    local targetYaw = util.normalizeAngle(math.atan2(direction.x, direction.y))
+    local targetPitch = util.clamp(-math.asin(direction.z), -1.5, 1.5)
+
+    local yawDiff = radians.subtract(aimYaw, targetYaw)
+    local pitchDiff = radians.subtract(aimPitch, targetPitch)
+
+    if math.abs(yawDiff) < AIM_EPSILON and math.abs(pitchDiff) < AIM_EPSILON then
+        -- settled. land exactly on the target and stop fussing with it.
+        aimYaw = targetYaw
+        aimPitch = targetPitch
+    else
+        local alpha = 1 - math.exp(-AIM_RATE * dt)
+        aimYaw = util.normalizeAngle(aimYaw + yawDiff * alpha)
+        aimPitch = util.normalizeAngle(aimPitch + pitchDiff * alpha)
+    end
+
+    -- the player's rotation (and so the camera) follows when it has
+    -- meaningfully changed.
+    if math.abs(radians.subtract(sentYaw, aimYaw)) > SEND_EPSILON
+        or math.abs(radians.subtract(sentPitch, aimPitch)) > SEND_EPSILON
+        or (aimYaw == targetYaw and aimPitch == targetPitch) then
+        flushAim()
+    end
 end
 
 --- input
@@ -355,6 +401,7 @@ local function enterPicker()
         camera.setMode(camera.MODE.FirstPerson, true)
     end
     resetCamera()
+    resetAim()
 
     core.sendGlobalEvent(MOD_NAME .. "onPause")
 
@@ -381,6 +428,9 @@ local function exitPicker()
     settings.debugPrint("Exiting Picker... ")
     inPicker = false
 
+    -- make the player really face where the camera is.
+    flushAim()
+
     core.sendGlobalEvent(MOD_NAME .. "onUnpause")
     boundingBoxSizeCache = {}
 
@@ -390,7 +440,10 @@ local function exitPicker()
     cameraInterface.enableModeControl(MOD_NAME)
 
     clearControls()
-    resetCamera()
+    -- not resetCamera(): pself.rotation may not have caught up with the
+    -- rotation we just flushed, and that would snap the view backwards.
+    camera.setYaw(aimYaw)
+    camera.setPitch(aimPitch)
     if initialCameraMode ~= nil then
         camera.setMode(initialCameraMode, true)
     end
@@ -413,6 +466,7 @@ local function onActivate()
         -- activate the selected thing and leave the menu.
         if currentTarget and inWorldSpace(currentTarget) then
             settings.debugPrint("Activating selected %s", tostring(currentTarget.recordId))
+            flushAim()
             core.sendGlobalEvent(MOD_NAME .. "onActivate", {
                 entity = currentTarget,
                 player = pself,
@@ -499,7 +553,7 @@ local function onFrame(dt)
     carousel.onFrame(dt)
 
     -- point the camera at the active target.
-    look(lockOnPosition(currentTarget), 0.3)
+    look(lockOnPosition(currentTarget))
 end
 
 local function UiModeChanged(data)
