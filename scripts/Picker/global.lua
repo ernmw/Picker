@@ -17,8 +17,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ]]
 local settings   = require("scripts.Picker.settings.settings")
 local world                  = require("openmw.world")
-local types = require("openmw.types")
-local aux_util = require("openmw_aux.util")
+local types               = require("openmw.types")
+local core = require("openmw.core")
 local MOD_NAME               = require("scripts.Picker.ns")
 local interfaces = require("openmw.interfaces")
 local activationInterface = interfaces.Activation
@@ -98,14 +98,13 @@ local function onActivate(data)
     selectedObjectByPlayer[data.player.id] = data.entity
     --settings.debugPrint("onActivate(" .. aux_util.deepToString(data, 3) .. ")...")
     if world.isWorldPaused() then
-        --settings.debugPrint("paused; scheduling next-frame activate")
+        settings.debugPrint("paused; scheduling next-frame activate")
         table.insert(delayedFns, {
             fn = function()
                 settings.debugPrint("activating "..getRecord(data.entity).name)
-                --settings.debugPrint("doing next-frame activate")
                 data.entity:activateBy(data.player)
             end,
-            delay = 1,
+            delay = 1/60,
         })
     else
         settings.debugPrint("activating "..getRecord(data.entity).name)
@@ -114,17 +113,16 @@ local function onActivate(data)
 
     table.insert(delayedFns, {
         fn = function()
-        settings.debugPrint("re-enabling activations for player")
-        selectedObjectByPlayer[data.player.id] = nil
+            if selectedObjectByPlayer[data.player.id] == data.entity then
+                settings.debugPrint("re-enabling activations for player")
+                selectedObjectByPlayer[data.player.id] = nil
+            end
     end,
-    delay = 120,
+    delay = 2,
     })
 end
 
 local function onUpdate(dt)
-    if dt == 0 then
-        return
-    end
     if #delayedFns == 0 then
         return
     end
@@ -134,7 +132,7 @@ local function onUpdate(dt)
         if dfn.delay <= 0 then
             dfn.fn()
         else
-            dfn.delay = dfn.delay - 1
+            dfn.delay = dfn.delay - dt
             table.insert(replace, dfn)
         end
     end
