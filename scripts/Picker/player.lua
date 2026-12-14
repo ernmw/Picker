@@ -199,6 +199,7 @@ local sentPitch = 0
 local lastAimTime = nil
 
 local settled = false
+local settledOnGlobalVec = nil
 
 local function sendAim()
     sentYaw = aimYaw
@@ -244,6 +245,7 @@ local function look(worldVector)
     -- safety for when we're too close
     if (util.vector2(pself.position.x, pself.position.y) - util.vector2(worldVector.x, worldVector.y)):length2() < 130 then
         settled = true
+        settledOnGlobalVec = pself.rotation
         return
     end
 
@@ -259,11 +261,13 @@ local function look(worldVector)
         settled = true
         aimYaw = targetYaw
         aimPitch = targetPitch
+        settledOnGlobalVec = pself.rotation
     else
         local alpha = 1 - math.exp(-AIM_RATE * dt)
         aimYaw = util.normalizeAngle(aimYaw + yawDiff * alpha)
         aimPitch = util.normalizeAngle(aimPitch + pitchDiff * alpha)
         settled = false
+        settledOnGlobalVec = nil
         settings.debugPrint("Camera moving")
     end
 
@@ -409,6 +413,8 @@ local function enterPicker()
     inPicker = true
     others = selection.others
     currentTarget = selection.currentTarget
+    settled = false
+    settledOnGlobalVec = nil
 
     carousel.open(others.gameObjects, others.currentIdx, {
         count = settings.gameplay.carouselCount,
@@ -533,8 +539,6 @@ local function newTarget(new, direction)
     end
 end
 
-local CAM_EPSILON = 0.2
-
 local function onFrame(dt)
     if not inPicker then
         return
@@ -594,9 +598,16 @@ local function onFrame(dt)
     look(lockOnPosition(currentTarget))
 
     if previouslySettled and not settled then
-        settings.debugPrint("player assuming camera control")
-        exitPicker()
-        return
+        if settings.gameplay.cameraBehavior == "stop" then
+            settings.debugPrint("player assuming camera control")
+            exitPicker()
+            return
+        elseif settings.gameplay.cameraBehavior == "nearest" then
+            settings.debugPrint("select nearest")
+            --- TODO: get difference between settledOnGlobalVec and pself.rotation.
+            --- this is the direction that the player is trying to swing the camera
+            --- loop over all items in our list and find the closest one in that direction.
+        end
     end
 end
 
