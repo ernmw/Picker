@@ -553,13 +553,13 @@ local function onFrame(dt)
     end
 
     -- cycle targets
-    if keys.forward.rise then
+    if keys.forward.rise or keys.forward.pulse then
         newTarget(others:previous(), -1)
-    elseif keys.backward.rise then
+    elseif keys.backward.rise or keys.backward.pulse then
         newTarget(others:next(), 1)
-    elseif keys.left.rise then
+    elseif keys.left.rise or keys.left.pulse then
         newTarget(others:previous(), -1)
-    elseif keys.right.rise then
+    elseif keys.right.rise or keys.right.pulse then
         newTarget(others:next(), 1)
     elseif inWorldSpace(currentTarget) == false then
         local replacement = others:next()
