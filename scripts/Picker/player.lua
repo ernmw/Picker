@@ -426,8 +426,6 @@ local function enterPicker()
 
     core.sendGlobalEvent(MOD_NAME .. "onPause")
 
-    uiInterface.setHudVisibility(true)
-
     -- sfx
     playSound("breath_in.mp3")
     if core.sound.isSoundFilePlaying(getSoundFilePath("wind.mp3"), pself) ~= true then
@@ -519,7 +517,6 @@ end
 ---@param direction number
 local function newTarget(new, direction)
     if (new ~= nil) and (new ~= currentTarget) then
-        uiInterface.setHudVisibility(true)
         settings.debugPrint("Looking at %s (%s)", tostring(new.recordId), tostring(new.id))
         currentTarget = new
         if others == nil then
