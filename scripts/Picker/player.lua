@@ -198,6 +198,8 @@ local sentYaw = 0
 local sentPitch = 0
 local lastAimTime = nil
 
+local settled = false
+
 local function sendAim()
     sentYaw = aimYaw
     sentPitch = aimPitch
@@ -240,7 +242,8 @@ local function look(worldVector)
     local origin = aimOrigin()
 
     -- safety for when we're too close
-    if (util.vector2(pself.position.x, pself.position.y) - util.vector2(worldVector.x, worldVector.y)):length2() < 200 then
+    if (util.vector2(pself.position.x, pself.position.y) - util.vector2(worldVector.x, worldVector.y)):length2() < 130 then
+        settled = true
         return
     end
 
@@ -253,12 +256,15 @@ local function look(worldVector)
 
     if math.abs(yawDiff) < AIM_EPSILON and math.abs(pitchDiff) < AIM_EPSILON then
         -- settled. land exactly on the target and stop fussing with it.
+        settled = true
         aimYaw = targetYaw
         aimPitch = targetPitch
     else
         local alpha = 1 - math.exp(-AIM_RATE * dt)
         aimYaw = util.normalizeAngle(aimYaw + yawDiff * alpha)
         aimPitch = util.normalizeAngle(aimPitch + pitchDiff * alpha)
+        settled = false
+        settings.debugPrint("Camera moving")
     end
 
     -- the player's rotation (and so the camera) follows when it has
@@ -527,6 +533,8 @@ local function newTarget(new, direction)
     end
 end
 
+local CAM_EPSILON = 0.2
+
 local function onFrame(dt)
     if not inPicker then
         return
@@ -549,19 +557,26 @@ local function onFrame(dt)
         return
     end
 
+    local previouslySettled = settled
+
     -- cycle targets
     if keys.forward.rise or keys.forward.pulse then
         newTarget(others:previous(), -1)
+        previouslySettled = false
     elseif keys.backward.rise or keys.backward.pulse then
         newTarget(others:next(), 1)
+        previouslySettled = false
     elseif keys.left.rise or keys.left.pulse then
         newTarget(others:previous(), -1)
+        previouslySettled = false
     elseif keys.right.rise or keys.right.pulse then
         newTarget(others:next(), 1)
+        previouslySettled = false
     elseif inWorldSpace(currentTarget) == false then
         local replacement = others:next()
         if replacement ~= nil then
             newTarget(replacement, 1)
+            previouslySettled = false
         end
     end
 
@@ -577,6 +592,12 @@ local function onFrame(dt)
 
     -- point the camera at the active target.
     look(lockOnPosition(currentTarget))
+
+    if previouslySettled and not settled then
+        settings.debugPrint("player assuming camera control")
+        exitPicker()
+        return
+    end
 end
 
 local function UiModeChanged(data)
