@@ -49,11 +49,12 @@ local validTypes = {
 local selectedObjectByPlayer = {}
 
 local function activationHandler(object, actor)
-    if selectedObjectByPlayer[actor] == nil then
+    if selectedObjectByPlayer[actor.id] == nil then
+        settings.debugPrint("No activation block. Allowing activation of %s", tostring(getRecord(object).id))
         -- don't override anything if not in picker.
         return true
     end
-    if object ~= selectedObjectByPlayer[actor] then
+    if object ~= selectedObjectByPlayer[actor.id] then
         settings.debugPrint("Preventing activation of %s", tostring(getRecord(object).id))
         return false
     end
@@ -94,7 +95,7 @@ local delayedFns = {}
 
 local function onActivate(data)
     settings.debugPrint("disabling activations for player except for "..getRecord(data.entity).name)
-    selectedObjectByPlayer[data.player] = data.entity
+    selectedObjectByPlayer[data.player.id] = data.entity
     --settings.debugPrint("onActivate(" .. aux_util.deepToString(data, 3) .. ")...")
     if world.isWorldPaused() then
         --settings.debugPrint("paused; scheduling next-frame activate")
@@ -114,9 +115,9 @@ local function onActivate(data)
     table.insert(delayedFns, {
         fn = function()
         settings.debugPrint("re-enabling activations for player")
-        selectedObjectByPlayer[data.player] = nil
+        selectedObjectByPlayer[data.player.id] = nil
     end,
-    delay = 4,
+    delay = 120,
     })
 end
 
@@ -143,10 +144,10 @@ end
 local function onAllowActivations(data)
     if data.allow then
         settings.debugPrint("disabling all activations for player")
-        selectedObjectByPlayer[data.player] = true
+        selectedObjectByPlayer[data.player.id] = true
     else
         settings.debugPrint("enabling all activations for player")
-        selectedObjectByPlayer[data.player] = nil
+        selectedObjectByPlayer[data.player.id] = nil
     end
 end
 
@@ -156,7 +157,7 @@ return {
         [MOD_NAME .. "onUnpause"] = onUnpause,
         [MOD_NAME .. "onRotate"] = onRotate,
         [MOD_NAME .. "onActivate"] = onActivate,
-        [MOD_NAME .. "onDisableActivation"] = onAllowActivations,
+        [MOD_NAME .. "onAllowActivations"] = onAllowActivations,
     },
     engineHandlers = {
         onUpdate = onUpdate,
