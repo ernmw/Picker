@@ -19,6 +19,7 @@ local settings   = require("scripts.Picker.settings.settings")
 local keytrack   = require("scripts.Picker.keytrack")
 local radians           = require("scripts.Picker.radians")
 local targets           = require("scripts.Picker.targets")
+local cameraControlModule = require("scripts.Picker.camera_control")
 local carousel = require("scripts.Picker.carousel")
 local MOD_NAME   = require("scripts.Picker.ns")
 local input      = require("openmw.input")
@@ -198,9 +199,6 @@ local sentYaw = 0
 local sentPitch = 0
 local lastAimTime = nil
 
-local settled = false
-local settledOnGlobalVec = nil
-
 local function sendAim()
     sentYaw = aimYaw
     sentPitch = aimPitch
@@ -234,18 +232,16 @@ local function aimOrigin()
     return camera.getPosition()
 end
 
-local function look(worldVector)
+local function look(worldVector, origin)
     -- This works during pause, since the global script teleports the player.
     local nowTime = core.getRealTime()
     local dt = util.clamp(nowTime - (lastAimTime or nowTime), 0, 0.1)
     lastAimTime = nowTime
 
-    local origin = aimOrigin()
+    origin = origin or aimOrigin()
 
     -- safety for when we're too close
     if (util.vector2(pself.position.x, pself.position.y) - util.vector2(worldVector.x, worldVector.y)):length2() < 130 then
-        settled = true
-        settledOnGlobalVec = pself.rotation
         return
     end
 
@@ -258,16 +254,12 @@ local function look(worldVector)
 
     if math.abs(yawDiff) < AIM_EPSILON and math.abs(pitchDiff) < AIM_EPSILON then
         -- settled. land exactly on the target and stop fussing with it.
-        settled = true
         aimYaw = targetYaw
         aimPitch = targetPitch
-        settledOnGlobalVec = pself.rotation
     else
         local alpha = 1 - math.exp(-AIM_RATE * dt)
         aimYaw = util.normalizeAngle(aimYaw + yawDiff * alpha)
         aimPitch = util.normalizeAngle(aimPitch + pitchDiff * alpha)
-        settled = false
-        settledOnGlobalVec = nil
         settings.debugPrint("Camera moving")
     end
 
@@ -400,6 +392,7 @@ local inPicker = false
 local currentTarget = nil
 local others = nil
 local initialCameraMode = nil
+local cameraControl = cameraControlModule.new()
 
 local function enterPicker()
     local selection = buildSelection()
@@ -413,8 +406,7 @@ local function enterPicker()
     inPicker = true
     others = selection.others
     currentTarget = selection.currentTarget
-    settled = false
-    settledOnGlobalVec = nil
+    cameraControl:reset()
 
     carousel.open(others.gameObjects, others.currentIdx, {
         count = settings.gameplay.carouselCount,
@@ -459,6 +451,7 @@ local function exitPicker(pickedItem)
     end
     settings.debugPrint("Exiting Picker... ")
     inPicker = false
+    cameraControl:reset()
 
     -- make the player really face where the camera is.
     flushAim()
@@ -539,6 +532,84 @@ local function newTarget(new, direction)
     end
 end
 
+local SWING_CONE_COS = 0.5 -- targets must be within 60 degrees of the swing
+
+-- findInDirection finds the target closest to the current one, in the
+-- direction the camera was swung, and makes it the current item of `others`.
+-- Returns it, or nil if there is nothing that way.
+local function findInDirection(swingYaw, swingPitch, origin)
+    origin = origin or aimOrigin()
+    local function anglesTo(position)
+        local direction = (position - origin):normalize()
+        return util.normalizeAngle(math.atan2(direction.x, direction.y)),
+            util.clamp(-math.asin(direction.z), -1.5, 1.5)
+    end
+
+    -- the camera was resting on the current target, so measure from there.
+    local fromYaw, fromPitch = anglesTo(lockOnPosition(currentTarget))
+    -- yaw gets shorter the further up or down you look.
+    local yawScale = math.cos(fromPitch)
+
+    local swingX = swingYaw * yawScale
+    local swingLength = math.sqrt(swingX * swingX + swingPitch * swingPitch)
+    if swingLength == 0 then
+        return nil
+    end
+    swingX = swingX / swingLength
+    local swingY = swingPitch / swingLength
+
+    local candidates = {}
+    for _, entity in ipairs(others.gameObjects) do
+        if entity.id ~= currentTarget.id and inWorldSpace(entity) then
+            local yaw, pitch = anglesTo(lockOnPosition(entity))
+            local dx = radians.subtract(fromYaw, yaw) * yawScale
+            local dy = radians.subtract(fromPitch, pitch)
+            local distance = math.sqrt(dx * dx + dy * dy)
+            -- things at the same angle (stacked along our line of sight)
+            -- aren't in any direction.
+            if distance > 1e-4 then
+                local alignment = (dx * swingX + dy * swingY) / distance
+                if alignment >= SWING_CONE_COS then
+                    table.insert(candidates, {
+                        entity = entity,
+                        -- near and straight ahead beats near and off to the side.
+                        score = distance * (1 + 2 * (1 - alignment)),
+                    })
+                end
+            end
+        end
+    end
+    table.sort(candidates, function(a, b) return a.score < b.score end)
+
+    local function indexOf(entity)
+        for i, e in ipairs(others.gameObjects) do
+            if e.id == entity.id then
+                return i
+            end
+        end
+        return nil
+    end
+
+    for _, candidate in ipairs(candidates) do
+        local idx = indexOf(candidate.entity)
+        if idx ~= nil then
+            others.currentIdx = idx
+            -- current() re-checks the filters, and drops it if it's gone bad.
+            local chosen = others:current()
+            if chosen ~= nil and chosen.id == candidate.entity.id then
+                return chosen
+            end
+        end
+    end
+
+    -- nothing worked out. put the cursor back where it was.
+    local idx = indexOf(currentTarget)
+    if idx ~= nil then
+        others.currentIdx = idx
+    end
+    return nil
+end
+
 local function onFrame(dt)
     if not inPicker then
         return
@@ -547,6 +618,10 @@ local function onFrame(dt)
     for _, k in pairs(keys) do
         k:update(dt)
     end
+
+    -- Use real time rather than onFrame's dt: dt is commonly zero while the
+    -- picker has paused the world.
+    local directionYaw, directionPitch = cameraControl:update(core.getRealTime())
 
     -- Any UI mode (or loss of control) cancels the menu.
     if (not types.Player.getControlSwitch(pself, types.Player.CONTROL_SWITCH.Controls)) then
@@ -561,26 +636,35 @@ local function onFrame(dt)
         return
     end
 
-    local previouslySettled = settled
-
-    -- cycle targets
-    if keys.forward.rise or keys.forward.pulse then
-        newTarget(others:previous(), -1)
-        previouslySettled = false
-    elseif keys.backward.rise or keys.backward.pulse then
-        newTarget(others:next(), 1)
-        previouslySettled = false
-    elseif keys.left.rise or keys.left.pulse then
-        newTarget(others:previous(), -1)
-        previouslySettled = false
-    elseif keys.right.rise or keys.right.pulse then
-        newTarget(others:next(), 1)
-        previouslySettled = false
-    elseif inWorldSpace(currentTarget) == false then
-        local replacement = others:next()
-        if replacement ~= nil then
-            newTarget(replacement, 1)
-            previouslySettled = false
+    if settings.gameplay.moveBehavior == "cycle" then
+        -- cycle targets
+        if keys.forward.rise or keys.forward.pulse then
+            newTarget(others:previous(), -1)
+        elseif keys.backward.rise or keys.backward.pulse then
+            newTarget(others:next(), 1)
+        elseif keys.left.rise or keys.left.pulse then
+            newTarget(others:previous(), -1)
+        elseif keys.right.rise or keys.right.pulse then
+            newTarget(others:next(), 1)
+        elseif inWorldSpace(currentTarget) == false then
+            local replacement = others:next()
+            if replacement ~= nil then
+                newTarget(replacement, 1)
+            end
+        end
+    elseif settings.gameplay.moveBehavior == "stop" then
+        if keys.forward.rise then
+            exitPicker()
+            return
+        elseif keys.backward.rise then
+            exitPicker()
+            return
+        elseif keys.left.rise then
+            exitPicker()
+            return
+        elseif keys.right.rise then
+            exitPicker()
+            return
         end
     end
 
@@ -594,19 +678,29 @@ local function onFrame(dt)
 
     carousel.onFrame(dt)
 
-    -- point the camera at the active target.
-    look(lockOnPosition(currentTarget))
+    -- Take one camera-position snapshot for both aiming and directional
+    -- target selection. look() sends a player rotation, which can move the
+    -- third-person camera before findInDirection() runs. Sampling the origin
+    -- again after that rotation mixes two different camera positions and makes
+    -- the first directional swing appear to jump.
+    local origin = aimOrigin()
 
-    if previouslySettled and not settled then
+    -- point the camera at the active target.
+    look(lockOnPosition(currentTarget), origin)
+
+    -- Has the player deliberately moved the camera?
+    if (settings.gameplay.cameraBehavior ~= "ignore") and (directionYaw ~= nil) then
         if settings.gameplay.cameraBehavior == "stop" then
-            settings.debugPrint("player assuming camera control")
+            settings.debugPrint("player used camera control")
             exitPicker()
             return
-        elseif settings.gameplay.cameraBehavior == "nearest" then
-            settings.debugPrint("select nearest")
-            --- TODO: get difference between settledOnGlobalVec and pself.rotation.
-            --- this is the direction that the player is trying to swing the camera
-            --- loop over all items in our list and find the closest one in that direction.
+        end
+        local found = findInDirection(directionYaw, directionPitch, origin)
+        if found ~= nil then
+            settings.debugPrint("camera input (%.2f, %.2f); selecting %s", directionYaw, directionPitch, tostring(found.recordId))
+            newTarget(found, nil)
+        else
+            settings.debugPrint("camera input (%.2f, %.2f); nothing in that direction", directionYaw, directionPitch)
         end
     end
 end
