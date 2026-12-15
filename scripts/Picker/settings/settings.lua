@@ -26,6 +26,8 @@ end
 
 local carouselDirections = { "vertical", "horizontal" }
 local carouselLocations = { "default", "opposite" }
+local cameraBehavior = { "stop", "nearest", "ignore" }
+local moveBehavior = {"cycle","stop","ignore"}
 
 local adminGroupKey     = groupKey("Admin")
 local gameplayGroupKey   = groupKey("Gameplay")
@@ -124,16 +126,40 @@ local function playerInit()
             }
         },
         {
-                key = "carouselCount",
-                name = "carouselCount_name",
-                description = "carouselCount_description",
-                default = 5,
-                renderer = "number",
-                argument = {
-                    integer = true,
-                    min = 0,
-                    max = 15,
-                },
+            key = "cameraBehavior",
+            name = "cameraBehavior_name",
+            description = "cameraBehavior_description",
+            default = cameraBehavior[1],
+            renderer = "select",
+            argument = {
+                disabled = false,
+                l10n = MOD_NAME,
+                items = cameraBehavior,
+            },
+        },
+        {
+            key = "moveBehavior",
+            name = "moveBehavior_name",
+            description = "moveBehavior_description",
+            default = moveBehavior[1],
+            renderer = "select",
+            argument = {
+                disabled = false,
+                l10n = MOD_NAME,
+                items = moveBehavior,
+            },
+        },
+        {
+            key = "carouselCount",
+            name = "carouselCount_name",
+            description = "carouselCount_description",
+            default = 5,
+            renderer = "number",
+            argument = {
+                integer = true,
+                min = 0,
+                max = 15,
+            },
         }, {
             key = "carouselOrientation",
             name = "carouselOrientation_name",
