@@ -312,15 +312,6 @@ local function getFocusedActivatable()
     return object
 end
 
--- triggerVanillaActivate presses the vanilla Activate button for the player.
-local function triggerVanillaActivate(object)
-    settings.debugPrint("Activating focused %s", tostring(object.recordId))
-    core.sendGlobalEvent(MOD_NAME .. "onActivate", {
-        entity = object,
-        player = pself,
-    })
-end
-
 -- buildSelection returns the actor and non-actor target collections, or nil
 -- if there is nothing to select.
 local function buildSelection()
@@ -511,9 +502,7 @@ local function onActivate()
         return
     end
     local focused = getFocusedActivatable()
-    if focused then
-        triggerVanillaActivate(focused)
-    else
+    if not focused then
         enterPicker()
     end
 end

@@ -142,10 +142,10 @@ end
 local function onAllowActivations(data)
     if data.allow then
         settings.debugPrint("disabling all activations for player")
-        selectedObjectByPlayer[data.player.id] = true
+        selectedObjectByPlayer[data.player.id] = nil
     else
         settings.debugPrint("enabling all activations for player")
-        selectedObjectByPlayer[data.player.id] = nil
+        selectedObjectByPlayer[data.player.id] = true
     end
 end
 
