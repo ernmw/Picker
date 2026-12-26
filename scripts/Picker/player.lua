@@ -300,12 +300,30 @@ local function canAct()
         and types.Player.getControlSwitch(pself, types.Player.CONTROL_SWITCH.Looking)
 end
 
+--- this is for pre-0.52
+local function castFocusRay()
+    local from = camera.getPosition()
+    local direction = camera.viewportToWorldVector(util.vector2(0.5, 0.5))
+    local distance = getReach() + camera.getThirdPersonDistance()
+
+    local to = from + direction * (distance / direction:length())
+    return nearby.castRenderingRay(from, to, { ignore = pself })
+end
+
 -- getFocusedActivatable returns the object under the crosshair, if it's
 -- something the player could normally activate. This is the same check
 -- HUDHider uses to decide whether to show the crosshair.
 local function getFocusedActivatable()
-    local ray = camera.getFocusRay()
-    local object = ray.hitObject
+    local object = nil
+    --- this works ok
+    if camera.getFocusRay then
+        --- use 0.52 built-in if available.
+        local ray = camera.getFocusRay()
+        object = ray.hitObject
+    else
+        object = castFocusRay().hitObject
+    end
+
     if (object == nil) or (object.type == types.Static) then
         return nil
     end
