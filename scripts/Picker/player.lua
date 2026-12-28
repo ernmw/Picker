@@ -426,7 +426,7 @@ local function enterPicker()
     cameraControl:reset()
 
     carousel.open(others.gameObjects, others.currentIdx, {
-        count = settings.gameplay.carouselCount,
+        count = math.min(settings.gameplay.carouselCount, #(others.gameObjects)),
         vertical = settings.gameplay.carouselOrientation == "vertical",
         defaultLocation = settings.gameplay.carouselLocation == "default",
         backgroundOpacity = settings.gameplay.carouselBackgroundOpacity,
