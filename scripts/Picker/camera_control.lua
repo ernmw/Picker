@@ -34,6 +34,8 @@ local MOUSE_DEADZONE = 0.5
 -- How long fully deflected camera input must be held before it is considered
 -- an intentional camera command.
 local ENGAGE_SECONDS = 0.025
+-- to keep looking with gamepad stick or make a swing with mouse for larger steps
+local REPEAT_ENGAGE_SECONDS = ENGAGE_SECONDS * 6
 
 -- Input direction is kept briefly after release so one-frame direction changes
 -- do not make the accumulator flicker.
@@ -121,9 +123,11 @@ function CameraControl:update(now)
         self.y = self.y + inputY * dt
 
         local magnitude = math.sqrt(self.x * self.x + self.y * self.y)
-        if not self.engaged and magnitude >= ENGAGE_SECONDS then
+        if magnitude >= (self.engaged and REPEAT_ENGAGE_SECONDS or ENGAGE_SECONDS) then
             self.engaged = true
-            return self.x / magnitude, self.y / magnitude
+            local dx, dy = self.x / magnitude, self.y / magnitude
+            self.x, self.y = 0, 0
+            return dx, dy
         end
     else
         -- One intentional command selects one target. The player must release

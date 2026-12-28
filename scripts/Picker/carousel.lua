@@ -290,6 +290,11 @@ local function render(s)
             },
         }
 
+        if core.API_REVISION <= 129 then
+            -- prevent warning in OpenMW 0.51
+            props.autoSize = nil
+        end
+
         table.insert(items, {
             type = ui.TYPE.Widget,
             props = { size = box },
@@ -315,12 +320,23 @@ local function render(s)
         listPosition = v2(center.x + listStart, center.y - s.maxAcross / 2)
         listSize = v2(listAlong, s.maxAcross)
     end
+
+    ---@type boolean?
+    local autoSize = false
+    ---@type number?
+    local gap = GAP
+    if core.API_REVISION <= 129 then
+        -- prevent warning in OpenMW 0.51
+        autoSize = nil
+        gap = nil
+    end
+
     table.insert(children, {
         type = ui.TYPE.Flex,
         props = {
             horizontal = not vertical,
-            autoSize = false,
-            gap = GAP,
+            autoSize = autoSize,
+            gap = gap,
             -- `arrange` is the cross axis (centers names across the list's
             -- width when vertical); `align` would be the main axis.
             arrange = ui.ALIGNMENT.Center,

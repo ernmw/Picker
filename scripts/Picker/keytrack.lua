@@ -20,7 +20,7 @@ local util = require('openmw.util')
 local maxThresholdForOff = 0.1
 local minThresholdForOn = 0.2
 
-local pulse_interval = .3
+local pulse_interval = .18
 
 local KeyFunctions = {}
 KeyFunctions.__index = KeyFunctions
@@ -34,7 +34,7 @@ function NewKey(name, eval)
         analog = 0,
         rise = false,
         fall = false,
-        --- pulse is true for one frame every time the button is held for a multiple of 300 ms
+        --- pulse is true for one frame every time the button is held for a multiple of (pulse_interval) ms
         pulse = false,
         pulseTimer = 0,
         pressedDuration = nil,
