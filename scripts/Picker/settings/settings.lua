@@ -126,6 +126,20 @@ local function playerInit()
             }
         },
         {
+            key = "showcontainers",
+            name = "showcontainers_name",
+            description = "showcontainers_description",
+            default = true,
+            renderer = "checkbox"
+        },
+        {
+            key = "showdoors",
+            name = "showdoors_name",
+            description = "showdoors_description",
+            default = true,
+            renderer = "checkbox"
+        },
+        {
             key = "cameraBehavior",
             name = "cameraBehavior_name",
             description = "cameraBehavior_description",

@@ -357,8 +357,16 @@ local function buildSelection()
         return true
     end
 
+    local selectableTypes = { nearby.activators, nearby.items }
+    if settings.gameplay.showcontainers then
+        table.insert(selectableTypes, nearby.containers)
+    end
+    if settings.gameplay.showdoors then
+        table.insert(selectableTypes, nearby.doors)
+    end
+
     local others = {}
-    for _, list in ipairs({ nearby.activators, nearby.items, nearby.doors, nearby.containers }) do
+    for _, list in ipairs(selectableTypes) do
         for _, e in ipairs(list) do
             table.insert(others, e)
         end
