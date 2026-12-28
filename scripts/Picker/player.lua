@@ -29,6 +29,7 @@ local core       = require("openmw.core")
 local pself      = require("openmw.self")
 local util       = require("openmw.util")
 local types      = require("openmw.types")
+local async       = require("openmw.async")
 local nearby     = require("openmw.nearby")
 local controlsInterface   = interfaces.Controls
 local cameraInterface = interfaces.Camera
@@ -435,7 +436,7 @@ local function enterPicker()
     clearControls()
     controlsInterface.overrideMovementControls(true)
     controlsInterface.overrideCombatControls(true)
-    --controlsInterface.overrideUiControls(true)
+    controlsInterface.overrideUiControls(true)
     cameraInterface.disableModeControl(MOD_NAME)
 
     initialCameraMode = camera.getMode()
@@ -476,9 +477,9 @@ local function exitPicker(pickedItem)
     core.sendGlobalEvent(MOD_NAME .. "onUnpause")
     boundingBoxSizeCache = {}
 
-    --controlsInterface.overrideUiControls(false)
     controlsInterface.overrideCombatControls(false)
     controlsInterface.overrideMovementControls(false)
+    controlsInterface.overrideUiControls(false)
     cameraInterface.enableModeControl(MOD_NAME)
 
     clearControls()
@@ -489,6 +490,13 @@ local function exitPicker(pickedItem)
     if initialCameraMode ~= nil then
         camera.setMode(initialCameraMode, true)
     end
+
+    async:newUnsavableSimulationTimer(0, function()
+        camera.setYaw(aimYaw)
+        camera.setPitch(aimPitch)
+        sendAim() -- again to override controller script changes
+        -- will wobble slightly for 1 frame due to rotation
+    end)
 
     currentTarget = nil
     others = nil
@@ -553,6 +561,15 @@ local SWING_CONE_COS = 0.5 -- targets must be within 60 degrees of the swing
 -- direction the camera was swung, and makes it the current item of `others`.
 -- Returns it, or nil if there is nothing that way.
 local function findInDirection(swingYaw, swingPitch, origin)
+    if others == nil then
+        error("others is nil")
+        return
+    end
+    if currentTarget == nil then
+        error("currentTarget is nil")
+        return
+    end
+
     origin = origin or aimOrigin()
     local function anglesTo(position)
         local direction = (position - origin):normalize()
@@ -625,17 +642,19 @@ local function findInDirection(swingYaw, swingPitch, origin)
     return nil
 end
 
-local function onFrame(dt)
+local function onFrame(_)
     if not inPicker then
         return
     end
+
+    -- Use real time rather than onFrame's dt: dt is commonly zero while the
+    -- picker has paused the world.
+    local dt = core.getRealFrameDuration()
 
     for _, k in pairs(keys) do
         k:update(dt)
     end
 
-    -- Use real time rather than onFrame's dt: dt is commonly zero while the
-    -- picker has paused the world.
     local directionYaw, directionPitch = cameraControl:update(core.getRealTime())
 
     -- Any UI mode (or loss of control) cancels the menu.
@@ -723,15 +742,20 @@ end
 local function UiModeChanged(data)
     if (data.newMode ~= nil) and (data.oldMode == nil) then
         if inPicker then
+            settings.debugPrint("ui mode change: "..tostring(data.newMode))
             exitPicker()
-            -- this flashes in a bad way
-            --[[if uiInterface.getMode() == "Interface" then
-                settings.debugPrint("auto closing interface")
-                uiInterface.removeMode("Interface")
-            end]]--
         end
     end
 end
+
+input.registerTriggerHandler("Inventory", async:callback(function()
+    if inPicker then
+        settings.debugPrint("interrupting Inventory handler")
+        exitPicker()
+        --- override further handlers for this trigger by returning false
+        return false
+    end
+end))
 
 local function resetPause()
     -- the world might have been saved while we had it paused.
